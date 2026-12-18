@@ -2,126 +2,203 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabase-config.js";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-const loginScreen = document.querySelector("#loginScreen");
-const loginForm = document.querySelector("#loginForm");
-const loginFeedback = document.querySelector("#loginFeedback");
-const appShell = document.querySelector("#appShell");
-const logoutButton = document.querySelector("#logoutButton");
-const bookingRows = document.querySelector("#bookingRows");
-const bookingLoadState = document.querySelector("#bookingLoadState");
-const refreshBookings = document.querySelector("#refreshBookings");
+const $ = (s, root=document) => root.querySelector(s);
+const money = n => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
+const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const date = v => v ? new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short"}).format(new Date(v)) : "—";
+const state = { session:null, route:location.hash.slice(1)||"dashboard", products:[], cart:[], customers:[], cashAccounts:[] };
 
-const mobileMenu = document.querySelector("#mobileMenu");
-const sidebar = document.querySelector("#sidebar");
-const noticeClose = document.querySelector(".notice-close");
-const noticeBanner = document.querySelector(".notice-banner");
-const newTransaction = document.querySelector("#newTransaction");
+const pages = {
+ dashboard:["Dashboard","Ringkasan aktivitas bisnis"],
+ pos:["Kasir / POS","Buat transaksi penjualan"],
+ transactions:["Transaksi","Daftar seluruh transaksi"],
+ bookings:["Booking Masuk","Pesanan dari website Inovy's.id"],
+ products:["Produk & Layanan","Kelola katalog produk dan jasa"],
+ inventory:["Inventaris","Pantau dan sesuaikan stok barang"],
+ customers:["Pelanggan","Database pelanggan"],
+ payments:["Pembayaran","Riwayat pembayaran pelanggan"],
+ expenses:["Pengeluaran","Catat biaya operasional"],
+ cash:["Akun Kas","Kelola kas, bank, dan dompet digital"],
+ reports:["Laporan","Ringkasan penjualan dan arus kas"]
+};
+const configs = {
+ products:{table:"products",title:"Produk & Layanan",fields:[
+  ["name","Nama", "text",true],["sku","SKU / Kode","text"],["description","Deskripsi","textarea"],["item_type","Jenis","select",true,["goods","service"]],["unit","Satuan","text"],["selling_price","Harga jual","number",true],["cost_price","Harga modal","number"],["track_stock","Pantau stok","checkbox"],["current_stock","Stok awal","number"],["is_active","Aktif","checkbox"]
+ ],cols:["name","sku","item_type","selling_price","current_stock","is_active"]},
+ customers:{table:"customers",title:"Pelanggan",fields:[["full_name","Nama lengkap","text",true],["phone","Nomor telepon","text",true],["email","Email","email"],["notes","Catatan","textarea"]],cols:["full_name","phone","email","created_at"]},
+ categories:{table:"categories",title:"Kategori",fields:[["name","Nama kategori","text",true],["description","Deskripsi","textarea"],["is_active","Aktif","checkbox"]],cols:["name","description","is_active"]},
+ cash:{table:"cash_accounts",title:"Akun Kas",fields:[["name","Nama akun","text",true],["account_type","Jenis akun","select",true,["cash","bank","e_wallet"]],["opening_balance","Saldo awal","number"],["is_active","Aktif","checkbox"]],cols:["name","account_type","opening_balance","is_active"]},
+ expenses:{table:"expenses",title:"Pengeluaran",fields:[["category","Kategori","text",true],["description","Keterangan","text",true],["amount","Jumlah (Rp)","number",true],["cash_account_id","Akun kas","select-accounts"],["payment_method","Metode pembayaran","select",true,["cash","bank_transfer","qris","card","other"]],["notes","Catatan","textarea"]],cols:["expense_code","category","description","amount","expense_date"]},
+ inventory:{table:"stock_movements",title:"Mutasi Stok",fields:[["product_id","Produk","select-products",true],["movement_type","Jenis mutasi","select",true,["opening","purchase","adjustment","return"]],["quantity_delta","Jumlah (+ masuk / - keluar)","number",true],["unit_cost","Biaya per unit","number"],["notes","Catatan","textarea"]],cols:["product_id","movement_type","quantity_delta","unit_cost","created_at"]}
+};
 
-const backdrop = document.createElement("div");
-backdrop.className = "sidebar-backdrop";
-document.body.append(backdrop);
+function setFeedback(message, bad=false){
+ let el=$("#globalFeedback"); if(!el){el=document.createElement("div");el.id="globalFeedback";$(".page-content")?.prepend(el);}
+ el.textContent=message; el.className=bad?"feedback error":"feedback"; el.hidden=!message;
+}
+function navActive(){
+ document.querySelectorAll(".nav-link").forEach(a=>a.classList.toggle("active",a.getAttribute("href")==="#"+state.route));
+}
+function shell(){
+ const p=$(".page-content"); if(!p)return;
+ p.innerHTML='<div id="pageView"></div><footer class="footer"><span>© '+new Date().getFullYear()+' Inovy\'s.id Business System</span><span>Made to simplify your business ✦</span></footer>';
+}
+function go(route){ if(!pages[route])route="dashboard"; state.route=route; if(location.hash!=="#"+route)history.replaceState(null,"","#"+route); navActive(); render(); closeSidebar(); }
+function closeSidebar(){ $("#sidebar")?.classList.remove("open"); $(".sidebar-backdrop")?.classList.remove("show"); $("#mobileMenu")?.setAttribute("aria-expanded","false"); }
 
-function closeSidebar() {
-  sidebar?.classList.remove("open");
-  backdrop.classList.remove("show");
-  mobileMenu?.setAttribute("aria-expanded", "false");
+async function loadBookings(){
+ const {data,error}=await supabase.from("bookings").select("*").order("created_at",{ascending:false}).limit(100);
+ if(error)throw error; return data||[];
 }
-mobileMenu?.addEventListener("click", () => {
-  const isOpen = sidebar.classList.toggle("open");
-  backdrop.classList.toggle("show", isOpen);
-  mobileMenu.setAttribute("aria-expanded", String(isOpen));
-});
-backdrop.addEventListener("click", closeSidebar);
-sidebar?.querySelectorAll(".nav-link").forEach(link => link.addEventListener("click", closeSidebar));
-noticeClose?.addEventListener("click", () => noticeBanner?.remove());
+async function loadRows(table, order="created_at"){
+ const {data,error}=await supabase.from(table).select("*").order(order,{ascending:false}).limit(200);
+ if(error)throw error; return data||[];
+}
+function tableHtml(rows, cols, table){
+ if(!rows.length)return '<p class="empty-state">Belum ada data.</p>';
+ return '<div class="table-wrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(label(c))+'</th>').join("")+'<th>Aksi</th></tr></thead><tbody>'+
+ rows.map(r=>'<tr>'+cols.map(c=>'<td>'+cell(c,r[c],r)+'</td>').join("")+'<td><button class="mini-btn" data-edit="'+esc(r.id)+'">Ubah</button> <button class="mini-btn danger" data-delete="'+esc(r.id)+'">Hapus</button></td></tr>').join("")+
+ '</tbody></table></div>';
+}
+function label(k){return ({full_name:"Nama pelanggan",phone:"Telepon",created_at:"Dibuat",updated_at:"Diperbarui",item_type:"Jenis",selling_price:"Harga jual",cost_price:"Harga modal",current_stock:"Stok",is_active:"Aktif",opening_balance:"Saldo awal",quantity_delta:"Perubahan stok",movement_type:"Jenis mutasi",unit_cost:"Biaya/unit",expense_code:"Kode",expense_date:"Tanggal",payment_method:"Metode",grand_total:"Total",transaction_code:"Kode transaksi",transaction_date:"Tanggal",payment_code:"Kode pembayaran",paid_at:"Dibayar",booking_code:"Kode booking",customer_name:"Pelanggan",customer_phone:"Telepon",service_type:"Layanan",status:"Status",event_date:"Tanggal acara",amount:"Jumlah",category:"Kategori",description:"Keterangan",name:"Nama",sku:"SKU",email:"Email",account_type:"Jenis akun",notes:"Catatan"})[k]||k.replaceAll("_"," ");}
+function cell(k,v,r){
+ if(k==="is_active")return v?"Ya":"Tidak";
+ if(["selling_price","cost_price","opening_balance","amount","grand_total","unit_cost"].includes(k))return money(v);
+ if(k==="created_at"||k==="updated_at"||k==="expense_date"||k==="transaction_date"||k==="paid_at")return date(v);
+ if(k==="product_id")return esc(state.products.find(p=>p.id===v)?.name||String(v||"").slice(0,8));
+ if(k==="cash_account_id")return esc(state.cashAccounts.find(p=>p.id===v)?.name||"—");
+ if(typeof v==="object"&&v!==null)return esc(JSON.stringify(v));
+ return esc(v??"—");
+}
+function formFields(cfg,row={}){
+ return cfg.fields.map(([key,title,type,required,opts])=>{
+ let val=row[key]??(type==="checkbox"?false:"");
+ if(type==="select-products")return '<label>'+esc(title)+'<select name="'+key+'" '+(required?"required":"")+'>'+state.products.map(p=>'<option value="'+p.id+'" '+(val===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></label>';
+ if(type==="select-accounts")return '<label>'+esc(title)+'<select name="'+key+'"><option value="">— Pilih akun —</option>'+state.cashAccounts.map(p=>'<option value="'+p.id+'" '+(val===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></label>';
+ if(type==="select")return '<label>'+esc(title)+'<select name="'+key+'" '+(required?"required":"")+'>'+opts.map(o=>'<option value="'+o+'" '+(val===o?"selected":"")+'>'+esc(o)+'</option>').join("")+'</select></label>';
+ if(type==="checkbox")return '<label class="check-field"><input type="checkbox" name="'+key+'" '+(val?"checked":"")+'> '+esc(title)+'</label>';
+ if(type==="textarea")return '<label>'+esc(title)+'<textarea name="'+key+'" rows="3">'+esc(val)+'</textarea></label>';
+ return '<label>'+esc(title)+'<input name="'+key+'" type="'+type+'" value="'+esc(val)+'" '+(required?"required":"")+' '+(type==="number"?'step="0.01" min="0"':"")+'></label>';
+ }).join("");
+}
+async function openEditor(configKey,id=null){
+ const cfg=configs[configKey]; let row={};
+ if(id){const {data,error}=await supabase.from(cfg.table).select("*").eq("id",id).single();if(error)throw error;row=data;}
+ const modal=document.createElement("div");modal.className="modal-backdrop";
+ modal.innerHTML='<form class="modal-card"><div class="panel-heading"><div><h2>'+(id?"Ubah ":"Tambah ")+cfg.title+'</h2><p>Data tersimpan ke database Inovy\'s.id</p></div><button type="button" class="mini-btn" data-close>×</button></div><div class="form-grid">'+formFields(cfg,row)+'</div><div class="modal-actions"><button type="button" class="filter-button" data-close>Batal</button><button class="primary-button" type="submit">Simpan</button></div><p class="form-error" role="alert"></p></form>';
+ document.body.append(modal);
+ modal.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal.remove());
+ modal.onclick=e=>{if(e.target===modal)modal.remove();};
+ modal.querySelector("form").onsubmit=async e=>{
+  e.preventDefault();const f=e.currentTarget;const btn=f.querySelector('[type=submit]');btn.disabled=true;
+  const fd=new FormData(f);const payload={};
+  cfg.fields.forEach(([k,,t])=>{let el=f.elements[k];if(t==="checkbox")payload[k]=el.checked;else if(t==="number")payload[k]=fd.get(k)===""?0:Number(fd.get(k));else payload[k]=fd.get(k)||null;});
+  if(configKey==="products"&&payload.track_stock===false)payload.current_stock=0;
+  const result=id?await supabase.from(cfg.table).update(payload).eq("id",id):await supabase.from(cfg.table).insert(payload);
+  if(result.error){f.querySelector(".form-error").textContent=result.error.message;btn.disabled=false;return;}
+  modal.remove();await render();
+ };
+}
+async function removeRow(table,id){if(!confirm("Hapus data ini? Tindakan ini tidak selalu dapat dibatalkan."))return;const {error}=await supabase.from(table).delete().eq("id",id);if(error)throw error;await render();}
 
-const todayLabel = document.querySelector("#todayLabel");
-const year = document.querySelector("#year");
-const now = new Date();
-if (todayLabel) todayLabel.textContent = new Intl.DateTimeFormat("id-ID", { weekday:"short", day:"numeric", month:"short", year:"numeric" }).format(now);
-if (year) year.textContent = now.getFullYear();
-
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
+async function dashboard(){
+ const [tx,pay,exp,prod,book]=await Promise.all([
+  loadRows("transactions","transaction_date"),loadRows("payments","paid_at"),loadRows("expenses","expense_date"),loadRows("products","name"),loadBookings()
+ ]);
+ const today=new Date();today.setHours(0,0,0,0);
+ const todayTx=tx.filter(x=>new Date(x.transaction_date)>=today&&x.status==="posted");
+ const todayPay=pay.filter(x=>new Date(x.paid_at)>=today&&x.payment_status==="confirmed");
+ const todayExp=exp.filter(x=>new Date(x.expense_date)>=today);
+ $("#pageView").innerHTML='<div class="welcome-row"><div><p class="eyebrow">OVERVIEW BISNIS</p><h1>Selamat datang di Inovy\'s.id ✦</h1><p class="page-subtitle">Ringkasan aktivitas bisnis hari ini.</p></div><button class="primary-button" id="quickPOS">＋ Transaksi baru</button></div><div class="stats-grid">'+[
+ ["Penjualan hari ini",money(todayTx.reduce((s,x)=>s+Number(x.grand_total),0))],
+ ["Pembayaran diterima",money(todayPay.reduce((s,x)=>s+Number(x.amount),0))],
+ ["Transaksi tercatat",tx.length],
+ ["Pengeluaran hari ini",money(todayExp.reduce((s,x)=>s+Number(x.amount),0))]
+ ].map(([a,b])=>'<article class="stat-card"><div class="stat-top">'+a+'</div><div class="stat-value">'+b+'</div></article>').join("")+'</div><div class="section-heading"><div><h2>Aktivitas terbaru</h2><p>'+book.length+' booking masuk · '+prod.length+' produk/layanan</p></div></div>'+tableHtml(tx.slice(0,8),["transaction_code","transaction_date","grand_total","status"],"transactions");
+ $("#quickPOS").onclick=()=>go("pos");
 }
-function formatDate(value) {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? escapeHtml(value) : new Intl.DateTimeFormat("id-ID", {dateStyle:"medium", timeStyle:"short"}).format(date);
+async function genericPage(key){
+ const cfg=configs[key];let rows=await loadRows(cfg.table,key==="inventory"?"created_at":"created_at");
+ if(key==="inventory"){const {data,error}=await supabase.from("products").select("*").order("name");if(error)throw error;state.products=data||[];}
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>'+cfg.title+'</h1><p>Kelola data '+cfg.title.toLowerCase()+'</p></div><button class="primary-button" id="addRecord">＋ Tambah data</button></div>'+tableHtml(rows,cfg.cols,cfg.table);
+ $("#addRecord").onclick=()=>openEditor(key);
+ $("#pageView").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openEditor(key,b.dataset.edit).catch(e=>setFeedback(e.message,true)));
+ $("#pageView").querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>removeRow(cfg.table,b.dataset.delete).catch(e=>setFeedback(e.message,true)));
 }
-function renderDetail(booking) {
-  const detail = {
-    "Detail seserahan": booking.seserahan_details,
-    "Detail mahar": booking.mahar_details,
-    "Catatan tambahan": booking.general_notes
-  };
-  const rows = Object.entries(detail).filter(([, value]) => value && (typeof value !== "object" || Object.keys(value).length));
-  if (!rows.length) return "<span>—</span>";
-  return "<details><summary>Lihat detail</summary><div style='min-width:220px;white-space:pre-wrap;padding:8px 0'>" +
-    rows.map(([label,value]) => "<strong>"+escapeHtml(label)+"</strong><br>"+escapeHtml(typeof value === "string" ? value : JSON.stringify(value,null,2))).join("<br><br>") +
-    "</div></details>";
+async function bookingsPage(){
+ let rows=await loadBookings();
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Booking Masuk</h1><p>Data pesanan dari website Booking Inovy\'s.id</p></div><button class="filter-button" id="reloadBookings">↻ Muat ulang</button></div>'+ (rows.length?'<div class="table-wrap"><table><thead><tr><th>Pelanggan</th><th>Kontak</th><th>Layanan</th><th>Tanggal masuk</th><th>Status</th><th>Detail</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.customer_name)+'</td><td>'+esc(r.customer_phone)+'</td><td>'+esc(r.service_type)+'</td><td>'+date(r.created_at)+'</td><td>'+esc(r.status)+'</td><td><details><summary>Lihat</summary><pre>'+esc(JSON.stringify({seserahan:r.seserahan_details,mahar:r.mahar_details,catatan:r.general_notes},null,2))+'</pre></details></td></tr>').join("")+'</tbody></table></div>':'<p class="empty-state">Belum ada booking.</p>');
+ $("#reloadBookings").onclick=()=>render();
 }
-async function loadBookings() {
-  if (bookingLoadState) bookingLoadState.textContent = "Memuat booking dari database...";
-  if (bookingRows) bookingRows.innerHTML = '<tr><td colspan="6">Memuat data...</td></tr>';
-  const { data, error } = await supabase.from("bookings")
-    .select("id, booking_code, customer_name, customer_phone, service_type, event_date, seserahan_details, mahar_details, general_notes, status, created_at")
-    .order("created_at", { ascending:false })
-    .limit(100);
-  if (error) {
-    if (bookingLoadState) bookingLoadState.textContent = "Booking tidak dapat dimuat: " + error.message;
-    if (bookingRows) bookingRows.innerHTML = '<tr><td colspan="6">Periksa kebijakan SELECT tabel bookings untuk role authenticated.</td></tr>';
-    return;
-  }
-  if (!data?.length) {
-    if (bookingLoadState) bookingLoadState.textContent = "Belum ada booking yang masuk.";
-    if (bookingRows) bookingRows.innerHTML = '<tr><td colspan="6">Belum ada data booking.</td></tr>';
-    return;
-  }
-  if (bookingLoadState) bookingLoadState.textContent = data.length + " booking terbaru ditampilkan.";
-  if (bookingRows) bookingRows.innerHTML = data.map(item => `
-    <tr>
-      <td><strong>${escapeHtml(item.booking_code || item.id.slice(0,8))}</strong></td>
-      <td>${escapeHtml(item.customer_name)}<br><small>${escapeHtml(item.customer_phone)}</small></td>
-      <td>${escapeHtml(item.service_type)}</td>
-      <td>${formatDate(item.created_at)}</td>
-      <td>${escapeHtml(item.status)}</td>
-      <td>${renderDetail(item)}</td>
-    </tr>`).join("");
+async function transactionsPage(){
+ const rows=await loadRows("transactions","transaction_date");
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Transaksi</h1><p>Riwayat penjualan dan status transaksi</p></div><button class="primary-button" id="newSale">＋ Transaksi baru</button></div>'+tableHtml(rows,["transaction_code","transaction_date","source","grand_total","status"],"transactions");
+ $("#newSale").onclick=()=>go("pos");
 }
-function showApp(session) {
-  const signedIn = Boolean(session);
-  if (loginScreen) { loginScreen.hidden = signedIn; loginScreen.style.display = signedIn ? "none" : "grid"; }
-  if (appShell) { appShell.hidden = !signedIn; appShell.style.display = signedIn ? "" : "none"; }
-  if (signedIn) {
-    const avatar = document.querySelector("#userAvatar");
-    if (avatar) avatar.textContent = (session.user.email || "A").slice(0,1).toUpperCase();
-    loadBookings();
-  }
+async function posPage(){
+ const [products,customers,accounts]=await Promise.all([supabase.from("products").select("*").eq("is_active",true).order("name"),supabase.from("customers").select("*").order("full_name"),supabase.from("cash_accounts").select("*").eq("is_active",true).order("name")]);
+ if(products.error)throw products.error;if(customers.error)throw customers.error;if(accounts.error)throw accounts.error;
+ state.products=products.data||[];state.customers=customers.data||[];state.cashAccounts=accounts.data||[];
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Kasir / POS</h1><p>Pilih produk atau layanan untuk membuat transaksi</p></div></div><div class="pos-layout"><section class="panel"><label>Pelanggan<select id="posCustomer"><option value="">Pelanggan umum</option>'+state.customers.map(c=>'<option value="'+c.id+'">'+esc(c.full_name)+' · '+esc(c.phone)+'</option>').join("")+'</select></label><label>Tambah produk<select id="posProduct"><option value="">Pilih produk / layanan</option>'+state.products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+money(p.selling_price)+'</option>').join("")+'</select></label><div id="cartRows"></div></section><section class="panel"><h2>Ringkasan</h2><label>Diskon (Rp)<input id="posDiscount" type="number" min="0" value="0"></label><h2 id="posTotal">Total: Rp0</h2><label>Akun penerimaan<select id="posAccount"><option value="">Pilih akun kas (opsional)</option>'+state.cashAccounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join("")+'</select></label><label>Bayar sekarang (Rp)<input id="posPaid" type="number" min="0" value="0"></label><label>Metode<select id="posMethod"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris">QRIS</option><option value="card">Kartu</option><option value="other">Lainnya</option></select></label><label>Catatan<textarea id="posNotes" rows="2"></textarea></label><button class="primary-button" id="saveSale">Simpan transaksi</button></section></div>';
+ state.cart=[];const redraw=()=>{const subtotal=state.cart.reduce((s,x)=>s+x.qty*x.price,0),discount=Math.min(subtotal,Number($("#posDiscount").value||0)),total=subtotal-discount;$("#cartRows").innerHTML=state.cart.length?state.cart.map((x,i)=>'<div class="cart-line"><div><strong>'+esc(x.name)+'</strong><small>'+money(x.price)+'</small></div><input type="number" min="0.001" step="0.001" value="'+x.qty+'" data-qty="'+i+'"><button class="mini-btn danger" data-remove="'+i+'">×</button></div>').join(""):'<p class="empty-state">Keranjang masih kosong.</p>';$("#posTotal").textContent="Total: "+money(total);$("#saveSale").disabled=!state.cart.length;};
+ $("#posProduct").onchange=e=>{const p=state.products.find(x=>x.id===e.target.value);if(!p)return;const old=state.cart.find(x=>x.id===p.id);if(old)old.qty+=1;else state.cart.push({id:p.id,name:p.name,sku:p.sku,price:Number(p.selling_price),qty:1,track_stock:p.track_stock,stock:Number(p.current_stock)});e.target.value="";redraw();};
+ $("#cartRows").oninput=e=>{if(e.target.dataset.qty!==undefined){const i=Number(e.target.dataset.qty);state.cart[i].qty=Math.max(.001,Number(e.target.value)||.001);redraw();}};
+ $("#cartRows").onclick=e=>{if(e.target.dataset.remove!==undefined){state.cart.splice(Number(e.target.dataset.remove),1);redraw();}};
+ $("#posDiscount").oninput=redraw;
+ $("#saveSale").onclick=async()=>{
+  const btn=$("#saveSale");btn.disabled=true;
+  try{
+   for(const x of state.cart){if(x.track_stock&&x.qty>x.stock)throw new Error("Stok "+x.name+" tidak mencukupi. Tersedia: "+x.stock);}
+   const subtotal=state.cart.reduce((s,x)=>s+x.qty*x.price,0),discount=Math.min(subtotal,Number($("#posDiscount").value||0)),total=subtotal-discount,paid=Number($("#posPaid").value||0);
+   if(paid<0||paid>total)throw new Error("Pembayaran harus antara Rp0 dan total transaksi.");
+   const customerId=$("#posCustomer").value||null;
+   const ins=await supabase.from("transactions").insert({customer_id:customerId,source:"pos",status:"posted",subtotal,discount_amount:discount,grand_total:total,notes:$("#posNotes").value,created_by:state.session.user.id}).select().single();
+   if(ins.error)throw ins.error;
+   const items=state.cart.map(x=>({transaction_id:ins.data.id,product_id:x.id,item_name:x.name,sku_snapshot:x.sku,quantity:x.qty,unit_price:x.price,discount_amount:0}));
+   const itemRes=await supabase.from("transaction_items").insert(items);if(itemRes.error)throw itemRes.error;
+   if(paid>0){const pay=await supabase.from("payments").insert({transaction_id:ins.data.id,cash_account_id:$("#posAccount").value||null,amount:paid,payment_method:$("#posMethod").value,received_by:state.session.user.id});if(pay.error)throw pay.error;}
+   for(const x of state.cart){if(x.track_stock){const mv=await supabase.from("stock_movements").insert({product_id:x.id,movement_type:"sale",quantity_delta:-x.qty,unit_cost:0,notes:"Penjualan "+ins.data.transaction_code,recorded_by:state.session.user.id});if(mv.error)throw mv.error;}}
+   alert("Transaksi "+ins.data.transaction_code+" berhasil disimpan. Total "+money(total));
+   state.cart=[];go("transactions");
+  }catch(err){setFeedback(err.message||"Gagal menyimpan transaksi",true);btn.disabled=false;}
+ };
+ redraw();
 }
-loginForm?.addEventListener("submit", async event => {
-  event.preventDefault();
-  const formData = new FormData(loginForm);
-  const button = loginForm.querySelector('button[type="submit"]');
-  if (button) { button.disabled = true; button.textContent = "Memeriksa akun..."; }
-  if (loginFeedback) loginFeedback.textContent = "";
-  const { error } = await supabase.auth.signInWithPassword({
-    email: String(formData.get("email") || "").trim(),
-    password: String(formData.get("password") || "")
-  });
-  if (error && loginFeedback) loginFeedback.textContent = "Login gagal: " + error.message;
-  if (button) { button.disabled = false; button.textContent = "Masuk"; }
-});
-logoutButton?.addEventListener("click", async () => {
-  await supabase.auth.signOut();
-});
-refreshBookings?.addEventListener("click", loadBookings);
-newTransaction?.addEventListener("click", () => {
-  alert("Modul Kasir / POS akan diaktifkan pada tahap berikutnya.");
-});
-
-supabase.auth.onAuthStateChange((_event, session) => showApp(session));
-supabase.auth.getSession().then(({ data, error }) => {
-  if (error && loginFeedback) loginFeedback.textContent = error.message;
-  showApp(data?.session || null);
-});
+async function paymentsPage(){
+ const {data,error}=await supabase.from("payments").select("*, transactions(transaction_code, grand_total)").order("paid_at",{ascending:false}).limit(200);if(error)throw error;
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Pembayaran</h1><p>DP, cicilan, dan pelunasan</p></div></div>'+tableHtml(data||[],["payment_code","transaction_id","amount","payment_method","payment_status","paid_at"],"payments");
+}
+async function reportsPage(){
+ const [tx,pay,ex]=await Promise.all([loadRows("transactions","transaction_date"),loadRows("payments","paid_at"),loadRows("expenses","expense_date")]);
+ const sales=tx.filter(x=>x.status==="posted").reduce((s,x)=>s+Number(x.grand_total),0),received=pay.filter(x=>x.payment_status==="confirmed").reduce((s,x)=>s+Number(x.amount),0),spent=ex.reduce((s,x)=>s+Number(x.amount),0);
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Laporan</h1><p>Ringkasan kumulatif seluruh data</p></div></div><div class="stats-grid">'+[["Total penjualan",money(sales)],["Pembayaran diterima",money(received)],["Pengeluaran tercatat",money(spent)],["Sisa tagihan",money(Math.max(0,sales-received))]].map(([a,b])=>'<article class="stat-card"><div class="stat-top">'+a+'</div><div class="stat-value">'+b+'</div></article>').join("")+'</div><p class="empty-state">Angka dihitung dari transaksi berstatus posted, pembayaran confirmed, dan pengeluaran yang tercatat.</p>';
+}
+async function render(){
+ const view=$("#pageView");if(!view)return;
+ view.innerHTML='<p class="empty-state">Memuat data…</p>';
+ try{
+  if(state.route==="dashboard")await dashboard();
+  else if(state.route==="pos")await posPage();
+  else if(state.route==="transactions")await transactionsPage();
+  else if(state.route==="bookings")await bookingsPage();
+  else if(state.route==="payments")await paymentsPage();
+  else if(state.route==="reports")await reportsPage();
+  else if(configs[state.route])await genericPage(state.route);
+  else view.innerHTML='<p class="empty-state">Halaman belum tersedia.</p>';
+ }catch(e){view.innerHTML='<div class="feedback error">Gagal memuat: '+esc(e.message)+'</div>';console.error(e);}
+}
+function showApp(session){
+ state.session=session;const signed=!!session;
+ $("#loginScreen").hidden=signed;$("#loginScreen").style.display=signed?"none":"grid";
+ $("#appShell").hidden=!signed;$("#appShell").style.display=signed?"":"none";
+ if(signed){shell();go(state.route);}
+}
+const mobile=$("#mobileMenu"),side=$("#sidebar");
+if(mobile)mobile.onclick=()=>{const open=side.classList.toggle("open");$(".sidebar-backdrop")?.classList.toggle("show",open);mobile.setAttribute("aria-expanded",String(open));};
+const backdrop=document.createElement("div");backdrop.className="sidebar-backdrop";document.body.append(backdrop);backdrop.onclick=closeSidebar;
+side?.querySelectorAll(".nav-link").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();go(a.hash.slice(1));}));
+window.addEventListener("hashchange",()=>{const route=location.hash.slice(1);if(pages[route]){state.route=route;navActive();render();}});
+$("#logoutButton")?.addEventListener("click",()=>supabase.auth.signOut());
+$("#loginForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type=submit]');b.disabled=true;b.textContent="Memeriksa akun…";$("#loginFeedback").textContent="";const {error}=await supabase.auth.signInWithPassword({email:f.elements.email.value.trim(),password:f.elements.password.value});if(error)$("#loginFeedback").textContent="Login gagal: "+error.message;b.disabled=false;b.textContent="Masuk";});
+supabase.auth.onAuthStateChange((_event,session)=>showApp(session));
+supabase.auth.getSession().then(({data,error})=>{if(error)$("#loginFeedback").textContent=error.message;showApp(data?.session||null);});
