@@ -56,8 +56,9 @@ async function loadRows(table, order="created_at"){
 }
 function tableHtml(rows, cols, table){
  if(!rows.length)return '<p class="empty-state">Belum ada data.</p>';
- return '<div class="table-wrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(label(c))+'</th>').join("")+'<th>Aksi</th></tr></thead><tbody>'+
- rows.map(r=>'<tr>'+cols.map(c=>'<td>'+cell(c,r[c],r)+'</td>').join("")+'<td><button class="mini-btn" data-edit="'+esc(r.id)+'">Ubah</button> <button class="mini-btn danger" data-delete="'+esc(r.id)+'">Hapus</button></td></tr>').join("")+
+ const editable=["products","customers","cash_accounts","expenses","stock_movements","categories"].includes(table);
+ return '<div class="table-wrap"><table><thead><tr>'+cols.map(c=>'<th>'+esc(label(c))+'</th>').join("")+(editable?'<th>Aksi</th>':'')+'</tr></thead><tbody>'+
+ rows.map(r=>'<tr>'+cols.map(c=>'<td>'+cell(c,r[c],r)+'</td>').join("")+(editable?'<td><button class="mini-btn" data-edit="'+esc(r.id)+'">Ubah</button> <button class="mini-btn danger" data-delete="'+esc(r.id)+'">Hapus</button></td>':'')+'</tr>').join("")+
  '</tbody></table></div>';
 }
 function label(k){return ({full_name:"Nama pelanggan",phone:"Telepon",created_at:"Dibuat",updated_at:"Diperbarui",item_type:"Jenis",selling_price:"Harga jual",cost_price:"Harga modal",current_stock:"Stok",is_active:"Aktif",opening_balance:"Saldo awal",quantity_delta:"Perubahan stok",movement_type:"Jenis mutasi",unit_cost:"Biaya/unit",expense_code:"Kode",expense_date:"Tanggal",payment_method:"Metode",grand_total:"Total",transaction_code:"Kode transaksi",transaction_date:"Tanggal",payment_code:"Kode pembayaran",paid_at:"Dibayar",booking_code:"Kode booking",customer_name:"Pelanggan",customer_phone:"Telepon",service_type:"Layanan",status:"Status",event_date:"Tanggal acara",amount:"Jumlah",category:"Kategori",description:"Keterangan",name:"Nama",sku:"SKU",email:"Email",account_type:"Jenis akun",notes:"Catatan"})[k]||k.replaceAll("_"," ");}
