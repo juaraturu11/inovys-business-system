@@ -75,7 +75,7 @@ function cell(k,v,r){
 }
 function formFields(cfg,row={}){
  return cfg.fields.map(([key,title,type,required,opts])=>{
- let val=row[key]??(type==="checkbox"?false:"");
+ let val=row[key]??(type==="checkbox"?(key==="is_active"): "");
  if(type==="select-categories")return '<label>'+esc(title)+'<select name="'+key+'"><option value="">— Tanpa kategori —</option>'+state.categories.map(c=>'<option value="'+c.id+'" '+(val===c.id?"selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select></label>';
  if(type==="select-products")return '<label>'+esc(title)+'<select name="'+key+'" '+(required?"required":"")+'>'+state.products.map(p=>'<option value="'+p.id+'" '+(val===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></label>';
  if(type==="select-accounts")return '<label>'+esc(title)+'<select name="'+key+'"><option value="">— Pilih akun —</option>'+state.cashAccounts.map(p=>'<option value="'+p.id+'" '+(val===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></label>';
