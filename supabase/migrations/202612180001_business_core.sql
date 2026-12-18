@@ -143,7 +143,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists transaction_items_recalculate_totals on public.transaction_items;
 create trigger transaction_items_recalculate_totals
