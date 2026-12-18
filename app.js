@@ -203,11 +203,43 @@ async function render(){
   else view.innerHTML='<p class="empty-state">Halaman belum tersedia.</p>';
  }catch(e){view.innerHTML='<div class="feedback error">Gagal memuat: '+esc(e.message)+'</div>';console.error(e);}
 }
-function showApp(session){
- state.session=session;const signed=!!session;
- $("#loginScreen").hidden=signed;$("#loginScreen").style.display=signed?"none":"grid";
- $("#appShell").hidden=!signed;$("#appShell").style.display=signed?"":"none";
- if(signed){shell();go(state.route);}
+let authViewRun=0;
+async function showApp(session){
+ const run=++authViewRun;
+ state.session=session;
+ const login=$("#loginScreen"),app=$("#appShell");
+ if(!session){
+  state.profile=null;
+  login.hidden=false;login.style.display="grid";
+  app.hidden=true;app.style.display="none";
+  return;
+ }
+ login.hidden=true;login.style.display="none";
+ app.hidden=false;app.style.display="";
+ const {data:profile,error}=await supabase.from("profiles")
+  .select("full_name,role,is_active")
+  .eq("user_id",session.user.id)
+  .maybeSingle();
+ if(run!==authViewRun)return;
+ if(error||!profile||!profile.is_active||!["owner","admin","cashier","production"].includes(profile.role)){
+  state.profile=null;
+  $("#loginFeedback").textContent=error
+   ?"Tidak dapat memeriksa profil staf: "+error.message
+   :"Akun ini belum memiliki profil staf aktif. Hubungi owner Inovy's.id.";
+  await supabase.auth.signOut();
+  return;
+ }
+ state.profile=profile;
+ const displayName=profile.full_name||session.user.email||"Staf";
+ const roleNames={owner:"Owner",admin:"Administrator",cashier:"Kasir",production:"Produksi"};
+ const avatar=(displayName.trim()[0]||"I").toUpperCase();
+ $("#userAvatar").textContent=avatar;
+ $(".avatar").textContent=avatar;
+ $(".profile-copy strong").textContent=displayName;
+ $(".profile-copy small").textContent=roleNames[profile.role]||profile.role;
+ const welcome=$(".welcome-row h1");
+ if(welcome)welcome.innerHTML="Selamat datang, "+esc(displayName)+"! <span>✦</span>";
+ shell();go(state.route);
 }
 const mobile=$("#mobileMenu"),side=$("#sidebar");
 if(mobile)mobile.onclick=()=>{const open=side.classList.toggle("open");$(".sidebar-backdrop")?.classList.toggle("show",open);mobile.setAttribute("aria-expanded",String(open));};
