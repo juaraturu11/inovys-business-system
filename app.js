@@ -78,7 +78,7 @@ function formFields(cfg,row={}){
  if(type==="select")return '<label>'+esc(title)+'<select name="'+key+'" '+(required?"required":"")+'>'+opts.map(o=>'<option value="'+o+'" '+(val===o?"selected":"")+'>'+esc(o)+'</option>').join("")+'</select></label>';
  if(type==="checkbox")return '<label class="check-field"><input type="checkbox" name="'+key+'" '+(val?"checked":"")+'> '+esc(title)+'</label>';
  if(type==="textarea")return '<label>'+esc(title)+'<textarea name="'+key+'" rows="3">'+esc(val)+'</textarea></label>';
- return '<label>'+esc(title)+'<input name="'+key+'" type="'+type+'" value="'+esc(val)+'" '+(required?"required":"")+' '+(type==="number"?'step="0.01" min="0"':"")+'></label>';
+ return '<label>'+esc(title)+'<input name="'+key+'" type="'+type+'" value="'+esc(val)+'" '+(required?"required":"")+' '+(type==="number"?(key==="quantity_delta"?'step="0.001"':'step="0.01" min="0"'):"")+'></label>';
  }).join("");
 }
 async function openEditor(configKey,id=null){
