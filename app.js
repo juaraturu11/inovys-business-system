@@ -131,9 +131,22 @@ async function genericPage(key){
  $("#pageView").querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>removeRow(cfg.table,b.dataset.delete).catch(e=>setFeedback(e.message,true)));
 }
 async function bookingsPage(){
- let rows=await loadBookings();
- $("#pageView").innerHTML='<div class="section-heading"><div><h1>Booking Masuk</h1><p>Data pesanan dari website Booking Inovy\'s.id</p></div><button class="filter-button" id="reloadBookings">↻ Muat ulang</button></div>'+ (rows.length?'<div class="table-wrap"><table><thead><tr><th>Pelanggan</th><th>Kontak</th><th>Layanan</th><th>Tanggal masuk</th><th>Status</th><th>Detail</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.customer_name)+'</td><td>'+esc(r.customer_phone)+'</td><td>'+esc(r.service_type)+'</td><td>'+date(r.created_at)+'</td><td>'+esc(r.status)+'</td><td><details><summary>Lihat</summary><pre>'+esc(JSON.stringify({seserahan:r.seserahan_details,mahar:r.mahar_details,catatan:r.general_notes},null,2))+'</pre></details></td></tr>').join("")+'</tbody></table></div>':'<p class="empty-state">Belum ada booking.</p>');
+ const rows=await loadBookings();
+ const statuses=["Menunggu Konfirmasi","Dikonfirmasi","Dalam Pengerjaan","Selesai","Dibatalkan"];
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Booking Masuk</h1><p>Data pesanan dari website Booking Inovy\'s.id</p></div><button class="filter-button" id="reloadBookings">↻ Muat ulang</button></div>'+
+ (rows.length?'<div class="table-wrap"><table><thead><tr><th>Kode</th><th>Pelanggan</th><th>Kontak</th><th>Layanan</th><th>Tanggal masuk</th><th>Status</th><th>Detail</th><th>Aksi</th></tr></thead><tbody>'+
+ rows.map(r=>'<tr><td>'+esc(r.booking_code)+'</td><td>'+esc(r.customer_name)+'</td><td>'+esc(r.customer_phone)+'</td><td>'+esc(r.service_type)+'</td><td>'+date(r.created_at)+'</td><td><select data-booking-status="'+esc(r.id)+'">'+statuses.map(v=>'<option value="'+esc(v)+'" '+(r.status===v?'selected':'')+'>'+esc(v)+'</option>').join("")+'</select></td><td><details><summary>Lihat detail</summary><pre>'+esc(JSON.stringify({seserahan:r.seserahan_details,mahar:r.mahar_details,catatan:r.general_notes},null,2))+'</pre></details></td><td><button class="mini-btn" data-save-booking="'+esc(r.id)+'">Simpan</button></td></tr>').join("")+
+ '</tbody></table></div>':'<p class="empty-state">Belum ada booking.</p>');
  $("#reloadBookings").onclick=()=>render();
+ $("#pageView").querySelectorAll("[data-save-booking]").forEach(btn=>btn.onclick=async()=>{
+  const id=btn.dataset.saveBooking;
+  const select=$("#pageView").querySelector('[data-booking-status="'+id+'"]');
+  btn.disabled=true;
+  const {error}=await supabase.from("bookings").update({status:select.value}).eq("id",id);
+  if(error){setFeedback("Gagal memperbarui booking: "+error.message,true);btn.disabled=false;return;}
+  setFeedback("Status booking berhasil diperbarui.");
+  await render();
+ });
 }
 async function transactionsPage(){
  const rows=await loadRows("transactions","transaction_date");
