@@ -6,7 +6,7 @@ const $ = (s, root=document) => root.querySelector(s);
 const money = n => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const date = v => v ? new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short"}).format(new Date(v)) : "—";
-const state = { session:null, route:location.hash.slice(1)||"dashboard", products:[], cart:[], customers:[], cashAccounts:[] };
+const state = { session:null, profile:null, route:location.hash.slice(1)||"dashboard", products:[], categories:[], cart:[], customers:[], cashAccounts:[] };
 
 const pages = {
  dashboard:["Dashboard","Ringkasan aktivitas bisnis"],
@@ -14,6 +14,7 @@ const pages = {
  transactions:["Transaksi","Daftar seluruh transaksi"],
  bookings:["Booking Masuk","Pesanan dari website Inovy's.id"],
  products:["Produk & Layanan","Kelola katalog produk dan jasa"],
+ categories:["Kategori Produk","Kelola kategori katalog Inovy's.id"],
  inventory:["Inventaris","Pantau dan sesuaikan stok barang"],
  customers:["Pelanggan","Database pelanggan"],
  payments:["Pembayaran","Riwayat pembayaran pelanggan"],
@@ -23,8 +24,8 @@ const pages = {
 };
 const configs = {
  products:{table:"products",title:"Produk & Layanan",fields:[
-  ["name","Nama", "text",true],["sku","SKU / Kode","text"],["description","Deskripsi","textarea"],["item_type","Jenis","select",true,["goods","service"]],["unit","Satuan","text"],["selling_price","Harga jual","number",true],["cost_price","Harga modal","number"],["track_stock","Pantau stok","checkbox"],["current_stock","Stok awal","number"],["is_active","Aktif","checkbox"]
- ],cols:["name","sku","item_type","selling_price","current_stock","is_active"]},
+  ["name","Nama", "text",true],["category_id","Kategori","select-categories"],["sku","SKU / Kode","text"],["description","Deskripsi","textarea"],["item_type","Jenis","select",true,["goods","service"]],["unit","Satuan","text"],["selling_price","Harga jual","number",true],["cost_price","Harga modal","number"],["track_stock","Pantau stok","checkbox"],["current_stock","Stok awal","number"],["is_active","Aktif","checkbox"]
+ ],cols:["name","category_id","sku","item_type","selling_price","current_stock","is_active"]},
  customers:{table:"customers",title:"Pelanggan",fields:[["full_name","Nama lengkap","text",true],["phone","Nomor telepon","text",true],["email","Email","email"],["notes","Catatan","textarea"]],cols:["full_name","phone","email","created_at"]},
  categories:{table:"categories",title:"Kategori",fields:[["name","Nama kategori","text",true],["description","Deskripsi","textarea"],["is_active","Aktif","checkbox"]],cols:["name","description","is_active"]},
  cash:{table:"cash_accounts",title:"Akun Kas",fields:[["name","Nama akun","text",true],["account_type","Jenis akun","select",true,["cash","bank","e_wallet"]],["opening_balance","Saldo awal","number"],["is_active","Aktif","checkbox"]],cols:["name","account_type","opening_balance","is_active"]},
@@ -67,6 +68,7 @@ function cell(k,v,r){
  if(["selling_price","cost_price","opening_balance","amount","grand_total","unit_cost"].includes(k))return money(v);
  if(k==="created_at"||k==="updated_at"||k==="expense_date"||k==="transaction_date"||k==="paid_at")return date(v);
  if(k==="product_id")return esc(state.products.find(p=>p.id===v)?.name||String(v||"").slice(0,8));
+ if(k==="category_id")return esc(state.categories.find(c=>c.id===v)?.name||"—");
  if(k==="cash_account_id")return esc(state.cashAccounts.find(p=>p.id===v)?.name||"—");
  if(typeof v==="object"&&v!==null)return esc(JSON.stringify(v));
  return esc(v??"—");
@@ -74,6 +76,7 @@ function cell(k,v,r){
 function formFields(cfg,row={}){
  return cfg.fields.map(([key,title,type,required,opts])=>{
  let val=row[key]??(type==="checkbox"?false:"");
+ if(type==="select-categories")return '<label>'+esc(title)+'<select name="'+key+'"><option value="">— Tanpa kategori —</option>'+state.categories.map(c=>'<option value="'+c.id+'" '+(val===c.id?"selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select></label>';
  if(type==="select-products")return '<label>'+esc(title)+'<select name="'+key+'" '+(required?"required":"")+'>'+state.products.map(p=>'<option value="'+p.id+'" '+(val===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></label>';
  if(type==="select-accounts")return '<label>'+esc(title)+'<select name="'+key+'"><option value="">— Pilih akun —</option>'+state.cashAccounts.map(p=>'<option value="'+p.id+'" '+(val===p.id?"selected":"")+'>'+esc(p.name)+'</option>').join("")+'</select></label>';
  if(type==="select")return '<label>'+esc(title)+'<select name="'+key+'" '+(required?"required":"")+'>'+opts.map(o=>'<option value="'+o+'" '+(val===o?"selected":"")+'>'+esc(o)+'</option>').join("")+'</select></label>';
@@ -119,8 +122,9 @@ async function dashboard(){
  $("#quickPOS").onclick=()=>go("pos");
 }
 async function genericPage(key){
- const cfg=configs[key];let rows=await loadRows(cfg.table,key==="inventory"?"created_at":"created_at");
+ const cfg=configs[key];let rows=await loadRows(cfg.table,"created_at");
  if(key==="inventory"){const {data,error}=await supabase.from("products").select("*").order("name");if(error)throw error;state.products=data||[];}
+ if(key==="products"||key==="categories"){const {data,error}=await supabase.from("categories").select("*").order("name");if(error)throw error;state.categories=data||[];}
  $("#pageView").innerHTML='<div class="section-heading"><div><h1>'+cfg.title+'</h1><p>Kelola data '+cfg.title.toLowerCase()+'</p></div><button class="primary-button" id="addRecord">＋ Tambah data</button></div>'+tableHtml(rows,cfg.cols,cfg.table);
  $("#addRecord").onclick=()=>openEditor(key);
  $("#pageView").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openEditor(key,b.dataset.edit).catch(e=>setFeedback(e.message,true)));
