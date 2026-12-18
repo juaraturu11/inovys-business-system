@@ -165,8 +165,23 @@ async function posPage(){
  redraw();
 }
 async function paymentsPage(){
- const {data,error}=await supabase.from("payments").select("*, transactions(transaction_code, grand_total)").order("paid_at",{ascending:false}).limit(200);if(error)throw error;
- $("#pageView").innerHTML='<div class="section-heading"><div><h1>Pembayaran</h1><p>DP, cicilan, dan pelunasan</p></div></div>'+tableHtml(data||[],["payment_code","transaction_id","amount","payment_method","payment_status","paid_at"],"payments");
+ const [result,txResult,accountResult]=await Promise.all([
+  supabase.from("payments").select("*").order("paid_at",{ascending:false}).limit(200),
+  supabase.from("transactions").select("id,transaction_code,grand_total").eq("status","posted").order("transaction_date",{ascending:false}),
+  supabase.from("cash_accounts").select("id,name").eq("is_active",true).order("name")
+ ]);
+ if(result.error)throw result.error;if(txResult.error)throw txResult.error;if(accountResult.error)throw accountResult.error;
+ const rows=result.data||[],tx=txResult.data||[],accounts=accountResult.data||[];
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Pembayaran</h1><p>Catat DP, cicilan, dan pelunasan</p></div><button class="primary-button" id="addPayment">＋ Catat pembayaran</button></div>'+tableHtml(rows,["payment_code","transaction_id","amount","payment_method","payment_status","paid_at"],"payments");
+ $("#addPayment").onclick=()=>{
+  const modal=document.createElement("div");modal.className="modal-backdrop";
+  modal.innerHTML='<form class="modal-card"><div class="panel-heading"><div><h2>Catat pembayaran</h2><p>Pilih transaksi dan masukkan jumlah yang diterima.</p></div><button type="button" class="mini-btn" data-close>×</button></div><label>Transaksi<select name="transaction_id" required>'+tx.map(t=>'<option value="'+t.id+'">'+esc(t.transaction_code)+' · '+money(t.grand_total)+'</option>').join("")+'</select></label><label>Akun kas<select name="cash_account_id"><option value="">Tidak ditentukan</option>'+accounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join("")+'</select></label><label>Jumlah diterima (Rp)<input name="amount" type="number" min="1" step="0.01" required></label><label>Metode<select name="payment_method"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris">QRIS</option><option value="card">Kartu</option><option value="other">Lainnya</option></select></label><label>Nomor referensi<input name="reference_number"></label><label>Catatan<textarea name="notes"></textarea></label><div class="modal-actions"><button type="button" class="filter-button" data-close>Batal</button><button class="primary-button" type="submit">Simpan pembayaran</button></div><p class="form-error"></p></form>';
+  document.body.append(modal);modal.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal.remove());
+  modal.querySelector("form").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,fd=new FormData(form),btn=form.querySelector('[type=submit]');btn.disabled=true;
+   const {error}=await supabase.from("payments").insert({transaction_id:fd.get("transaction_id"),cash_account_id:fd.get("cash_account_id")||null,amount:Number(fd.get("amount")),payment_method:fd.get("payment_method"),reference_number:fd.get("reference_number")||null,notes:fd.get("notes")||"",received_by:state.session.user.id});
+   if(error){form.querySelector(".form-error").textContent=error.message;btn.disabled=false;return;}modal.remove();await render();
+  };
+ };
 }
 async function reportsPage(){
  const [tx,pay,ex]=await Promise.all([loadRows("transactions","transaction_date"),loadRows("payments","paid_at"),loadRows("expenses","expense_date")]);
