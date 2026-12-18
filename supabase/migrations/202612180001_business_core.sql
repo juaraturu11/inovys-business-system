@@ -138,9 +138,12 @@ begin
     ) x
     where t.id = old.transaction_id;
   end if;
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
 end;
-$$;
+$;
 
 drop trigger if exists transaction_items_recalculate_totals on public.transaction_items;
 create trigger transaction_items_recalculate_totals
