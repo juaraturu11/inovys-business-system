@@ -91,8 +91,8 @@ async function loadBookings() {
 }
 function showApp(session) {
   const signedIn = Boolean(session);
-  if (loginScreen) loginScreen.hidden = signedIn;
-  if (appShell) appShell.hidden = !signedIn;
+  if (loginScreen) { loginScreen.hidden = signedIn; loginScreen.style.display = signedIn ? "none" : "grid"; }
+  if (appShell) { appShell.hidden = !signedIn; appShell.style.display = signedIn ? "" : "none"; }
   if (signedIn) {
     const avatar = document.querySelector("#userAvatar");
     if (avatar) avatar.textContent = (session.user.email || "A").slice(0,1).toUpperCase();
