@@ -149,17 +149,27 @@ async function posPage(){
  $("#saveSale").onclick=async()=>{
   const btn=$("#saveSale");btn.disabled=true;
   try{
-   for(const x of state.cart){if(x.track_stock&&x.qty>x.stock)throw new Error("Stok "+x.name+" tidak mencukupi. Tersedia: "+x.stock);}
    const subtotal=state.cart.reduce((s,x)=>s+x.qty*x.price,0),discount=Math.min(subtotal,Number($("#posDiscount").value||0)),total=subtotal-discount,paid=Number($("#posPaid").value||0);
    if(paid<0||paid>total)throw new Error("Pembayaran harus antara Rp0 dan total transaksi.");
    const customerId=$("#posCustomer").value||null;
-   const ins=await supabase.from("transactions").insert({customer_id:customerId,source:"pos",status:"posted",subtotal,discount_amount:discount,grand_total:total,notes:$("#posNotes").value,created_by:state.session.user.id}).select().single();
-   if(ins.error)throw ins.error;
-   let remainingDiscount=discount;const items=state.cart.map((x,i)=>{const raw=i===state.cart.length-1?remainingDiscount:Math.min(remainingDiscount,Math.round(discount*(x.qty*x.price)/(subtotal||1)*100)/100);remainingDiscount=Math.max(0,remainingDiscount-raw);return {transaction_id:ins.data.id,product_id:x.id,item_name:x.name,sku_snapshot:x.sku,quantity:x.qty,unit_price:x.price,discount_amount:raw};});
-   const itemRes=await supabase.from("transaction_items").insert(items);if(itemRes.error)throw itemRes.error;
-   if(paid>0){const pay=await supabase.from("payments").insert({transaction_id:ins.data.id,cash_account_id:$("#posAccount").value||null,amount:paid,payment_method:$("#posMethod").value,received_by:state.session.user.id});if(pay.error)throw pay.error;}
-   for(const x of state.cart){if(x.track_stock){const mv=await supabase.from("stock_movements").insert({product_id:x.id,movement_type:"sale",quantity_delta:-x.qty,unit_cost:0,notes:"Penjualan "+ins.data.transaction_code,recorded_by:state.session.user.id});if(mv.error)throw mv.error;}}
-   alert("Transaksi "+ins.data.transaction_code+" berhasil disimpan. Total "+money(total));
+   let remainingDiscount=discount;
+   const items=state.cart.map((x,i)=>{
+    const lineGross=x.qty*x.price;
+    const lineDiscount=i===state.cart.length-1?remainingDiscount:Math.min(remainingDiscount,Math.round(discount*lineGross/(subtotal||1)*100)/100);
+    remainingDiscount=Math.max(0,remainingDiscount-lineDiscount);
+    return {product_id:x.id,quantity:x.qty,discount_amount:lineDiscount};
+   });
+   const {data:created,error:createError}=await supabase.rpc("create_pos_transaction",{
+    p_customer_id:customerId,
+    p_discount_amount:discount,
+    p_notes:$("#posNotes").value,
+    p_items:items,
+    p_paid_amount:paid,
+    p_cash_account_id:$("#posAccount").value||null,
+    p_payment_method:$("#posMethod").value
+   });
+   if(createError)throw createError;
+   alert("Transaksi "+created.transaction_code+" berhasil disimpan. Total "+money(created.grand_total));
    state.cart=[];go("transactions");
   }catch(err){setFeedback(err.message||"Gagal menyimpan transaksi",true);btn.disabled=false;}
  };
