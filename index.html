@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f7f8fa">
+  <meta name="description" content="Inovy's.id Business System — sistem kasir dan keuangan terintegrasi.">
+  <title>Dashboard — Inovy's.id Business System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="Inovy's.id Business System">
+        <span class="brand-mark">i<span>.</span></span>
+        <span class="brand-copy"><strong>Inovy's.id</strong><small>BUSINESS SYSTEM</small></span>
+      </a>
+
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="nav-menu" aria-label="Navigasi utama">
+        <a class="nav-link active" href="#dashboard"><span class="nav-icon">⌂</span>Dashboard</a>
+        <a class="nav-link" href="#pos"><span class="nav-icon">▣</span>Kasir / POS <span class="nav-tag">POS</span></a>
+        <a class="nav-link" href="#transactions"><span class="nav-icon">⇄</span>Transaksi</a>
+        <a class="nav-link" href="#products"><span class="nav-icon">▤</span>Produk & Layanan</a>
+        <a class="nav-link" href="#inventory"><span class="nav-icon">▦</span>Inventaris</a>
+        <a class="nav-link" href="#customers"><span class="nav-icon">♙</span>Pelanggan</a>
+      </nav>
+
+      <div class="workspace-label finance-label">KEUANGAN</div>
+      <nav class="nav-menu" aria-label="Menu keuangan">
+        <a class="nav-link" href="#payments"><span class="nav-icon">↙</span>Pembayaran</a>
+        <a class="nav-link" href="#expenses"><span class="nav-icon">↗</span>Pengeluaran</a>
+        <a class="nav-link" href="#cash"><span class="nav-icon">▣</span>Akun Kas</a>
+        <a class="nav-link" href="#reports"><span class="nav-icon">▥</span>Laporan</a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="help-card">
+          <div class="help-icon">✦</div>
+          <strong>Butuh bantuan?</strong>
+          <p>Kelola bisnis jadi lebih mudah bersama Inovy's.id.</p>
+          <a href="mailto:admin@inovys.id">Hubungi admin <span>↗</span></a>
+        </div>
+        <button class="profile-button" type="button">
+          <span class="avatar">A</span>
+          <span class="profile-copy"><strong>Administrator</strong><small>Admin</small></span>
+          <span class="profile-more">···</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-content" id="dashboard">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="Buka navigasi" aria-expanded="false">☰</button>
+        <div class="breadcrumb">Workspace <span>/</span> <strong>Dashboard</strong></div>
+        <div class="topbar-actions">
+          <span class="today-label" id="todayLabel">Hari ini</span>
+          <button class="icon-button notification-button" aria-label="Notifikasi">♧<i></i></button>
+          <span class="top-avatar">A</span>
+        </div>
+      </header>
+
+      <section class="page-content">
+        <div class="welcome-row">
+          <div>
+            <p class="eyebrow">OVERVIEW BISNIS</p>
+            <h1>Selamat datang, Admin! <span>✦</span></h1>
+            <p class="page-subtitle">Pantau aktivitas dan performa bisnis Inovy's.id hari ini.</p>
+          </div>
+          <button class="primary-button" id="newTransaction"><span>＋</span> Transaksi baru</button>
+        </div>
+
+        <div class="notice-banner">
+          <div class="notice-symbol">✧</div>
+          <div><strong>Selamat datang di ruang kendali bisnis Anda</strong><p>Dashboard ini akan menampilkan ringkasan penjualan, pembayaran, stok, dan keuangan setelah data mulai dicatat.</p></div>
+          <button class="notice-close" aria-label="Tutup pemberitahuan">×</button>
+        </div>
+
+        <div class="section-heading">
+          <div><h2>Ringkasan bisnis</h2><p>Ikhtisar performa usaha secara keseluruhan</p></div>
+          <button class="filter-button" type="button">◷ <span>Hari ini</span>⌄</button>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <div class="stat-top"><span>Total penjualan</span><span class="stat-icon purple">↗</span></div>
+            <div class="stat-value">Rp0</div>
+            <div class="stat-foot"><span class="muted-dot"></span> Belum ada transaksi</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-top"><span>Pembayaran diterima</span><span class="stat-icon green">↓</span></div>
+            <div class="stat-value">Rp0</div>
+            <div class="stat-foot"><span class="muted-dot"></span> DP, cicilan & pelunasan</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-top"><span>Transaksi</span><span class="stat-icon orange">▤</span></div>
+            <div class="stat-value">0</div>
+            <div class="stat-foot"><span class="muted-dot"></span> Belum ada transaksi</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-top"><span>Pengeluaran</span><span class="stat-icon blue">↘</span></div>
+            <div class="stat-value">Rp0</div>
+            <div class="stat-foot"><span class="muted-dot"></span> Belum ada pengeluaran</div>
+          </article>
+        </div>
+
+        <div class="content-grid">
+          <section class="panel sales-panel">
+            <div class="panel-heading"><div><h2>Grafik penjualan</h2><p>Pergerakan penjualan dalam periode ini</p></div><button class="subtle-select">7 hari terakhir⌄</button></div>
+            <div class="chart-empty">
+              <div class="chart-illustration"><span>↗</span><div></div></div>
+              <strong>Belum ada data penjualan</strong>
+              <p>Grafik akan muncul setelah transaksi pertama tercatat.</p>
+            </div>
+          </section>
+
+          <section class="panel payment-panel">
+            <div class="panel-heading"><div><h2>Ringkasan pembayaran</h2><p>Status pembayaran pelanggan</p></div><span class="more-button">···</span></div>
+            <div class="payment-empty">
+              <div class="donut"><span>0<small>transaksi</small></span></div>
+              <strong>Belum ada pembayaran</strong>
+              <p>Data DP, cicilan, dan pelunasan akan dirangkum di sini.</p>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel activity-panel">
+          <div class="panel-heading"><div><h2>Transaksi terbaru</h2><p>Aktivitas transaksi yang baru dicatat</p></div><a class="text-link" href="#transactions">Lihat semua <span>→</span></a></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID TRANSAKSI</th><th>PELANGGAN</th><th>PRODUK / LAYANAN</th><th>TOTAL</th><th>STATUS</th></tr></thead>
+              <tbody><tr><td colspan="5"><div class="table-empty"><span>▤</span><strong>Belum ada transaksi</strong><small>Transaksi yang dibuat akan tampil di sini.</small></div></td></tr></tbody>
+            </table>
+          </div>
+        </section>
+        <footer class="footer"><span>© <span id="year"></span> Inovy's.id Business System</span><span>Made to simplify your business <b>✦</b></span></footer>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
