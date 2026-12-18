@@ -154,7 +154,7 @@ async function posPage(){
    const customerId=$("#posCustomer").value||null;
    const ins=await supabase.from("transactions").insert({customer_id:customerId,source:"pos",status:"posted",subtotal,discount_amount:discount,grand_total:total,notes:$("#posNotes").value,created_by:state.session.user.id}).select().single();
    if(ins.error)throw ins.error;
-   const items=state.cart.map(x=>({transaction_id:ins.data.id,product_id:x.id,item_name:x.name,sku_snapshot:x.sku,quantity:x.qty,unit_price:x.price,discount_amount:0}));
+   let remainingDiscount=discount;const items=state.cart.map((x,i)=>{const raw=i===state.cart.length-1?remainingDiscount:Math.min(remainingDiscount,Math.round(discount*(x.qty*x.price)/(subtotal||1)*100)/100);remainingDiscount=Math.max(0,remainingDiscount-raw);return {transaction_id:ins.data.id,product_id:x.id,item_name:x.name,sku_snapshot:x.sku,quantity:x.qty,unit_price:x.price,discount_amount:raw};});
    const itemRes=await supabase.from("transaction_items").insert(items);if(itemRes.error)throw itemRes.error;
    if(paid>0){const pay=await supabase.from("payments").insert({transaction_id:ins.data.id,cash_account_id:$("#posAccount").value||null,amount:paid,payment_method:$("#posMethod").value,received_by:state.session.user.id});if(pay.error)throw pay.error;}
    for(const x of state.cart){if(x.track_stock){const mv=await supabase.from("stock_movements").insert({product_id:x.id,movement_type:"sale",quantity_delta:-x.qty,unit_cost:0,notes:"Penjualan "+ins.data.transaction_code,recorded_by:state.session.user.id});if(mv.error)throw mv.error;}}
