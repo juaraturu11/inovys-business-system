@@ -10,10 +10,24 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <script type="module" src="app.js"></script>
 </head>
 <body>
-  <div class="app-shell">
+  <section id="loginScreen" style="min-height:100vh;display:grid;place-items:center;padding:24px;background:#f7f8fa;">
+    <form id="loginForm" style="width:min(100%,420px);background:#fff;border:1px solid #e6e8ee;border-radius:18px;padding:32px;box-shadow:0 12px 40px rgba(20,30,50,.08);">
+      <div style="font:800 28px Manrope,sans-serif;color:#25243a;">Inovy's.id<span style="color:#a68a64;">.</span></div>
+      <p style="margin:6px 0 26px;color:#697080;">BUSINESS SYSTEM · LOGIN ADMIN / STAFF</p>
+      <h1 style="font:700 24px Manrope,sans-serif;margin:0 0 8px;">Masuk ke dashboard</h1>
+      <p style="color:#697080;margin:0 0 22px;">Gunakan akun Supabase yang sudah didaftarkan oleh administrator.</p>
+      <label style="display:block;font-weight:600;margin:14px 0 6px;">Email</label>
+      <input name="email" type="email" autocomplete="username" required placeholder="nama@email.com" style="box-sizing:border-box;width:100%;padding:13px;border:1px solid #d9dce5;border-radius:9px;font:inherit;">
+      <label style="display:block;font-weight:600;margin:14px 0 6px;">Password</label>
+      <input name="password" type="password" autocomplete="current-password" required placeholder="Password akun" style="box-sizing:border-box;width:100%;padding:13px;border:1px solid #d9dce5;border-radius:9px;font:inherit;">
+      <button type="submit" style="width:100%;margin-top:22px;padding:14px;border:0;border-radius:9px;background:#29283d;color:#fff;font:700 15px inherit;cursor:pointer;">Masuk</button>
+      <p id="loginFeedback" role="status" aria-live="polite" style="min-height:22px;color:#a33;margin:14px 0 0;"></p>
+    </form>
+  </section>
+  <div class="app-shell" id="appShell" hidden>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#" aria-label="Inovy's.id Business System">
         <span class="brand-mark">i<span>.</span></span>
@@ -25,6 +39,7 @@
         <a class="nav-link active" href="#dashboard"><span class="nav-icon">⌂</span>Dashboard</a>
         <a class="nav-link" href="#pos"><span class="nav-icon">▣</span>Kasir / POS <span class="nav-tag">POS</span></a>
         <a class="nav-link" href="#transactions"><span class="nav-icon">⇄</span>Transaksi</a>
+        <a class="nav-link" href="#bookings"><span class="nav-icon">▣</span>Booking Masuk</a>
         <a class="nav-link" href="#products"><span class="nav-icon">▤</span>Produk & Layanan</a>
         <a class="nav-link" href="#inventory"><span class="nav-icon">▦</span>Inventaris</a>
         <a class="nav-link" href="#customers"><span class="nav-icon">♙</span>Pelanggan</a>
@@ -60,7 +75,8 @@
         <div class="topbar-actions">
           <span class="today-label" id="todayLabel">Hari ini</span>
           <button class="icon-button notification-button" aria-label="Notifikasi">♧<i></i></button>
-          <span class="top-avatar">A</span>
+          <span class="top-avatar" id="userAvatar">A</span>
+          <button id="logoutButton" type="button" class="filter-button">Keluar</button>
         </div>
       </header>
 
@@ -107,6 +123,21 @@
             <div class="stat-foot"><span class="muted-dot"></span> Belum ada pengeluaran</div>
           </article>
         </div>
+
+         
+        <section class="panel activity-panel" id="bookings" style="margin:24px 0;">
+          <div class="panel-heading">
+            <div><h2>Booking Masuk</h2><p>Pesanan dari website Booking Inovy's.id</p></div>
+            <button class="filter-button" type="button" id="refreshBookings">↻ <span>Muat ulang</span></button>
+          </div>
+          <p id="bookingLoadState" style="padding:0 22px;color:#697080;" role="status" aria-live="polite">Memuat booking...</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>KODE</th><th>PELANGGAN</th><th>LAYANAN</th><th>TANGGAL MASUK</th><th>STATUS</th><th>DETAIL</th></tr></thead>
+              <tbody id="bookingRows"><tr><td colspan="6">Memuat data...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
 
         <div class="content-grid">
           <section class="panel sales-panel">
