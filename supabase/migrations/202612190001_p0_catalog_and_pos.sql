@@ -68,6 +68,9 @@ for each row execute function public.apply_stock_movement();
 
 -- 3) Atomic POS sale. Prices, discounts and stock checks are resolved on the
 --    server; the client only sends product ids and quantities.
+--    Older projects may have this function returning jsonb, which CREATE OR
+--    REPLACE cannot change, so drop the previous signature first.
+drop function if exists public.create_pos_transaction(uuid, numeric, text, jsonb, numeric, uuid, text);
 create or replace function public.create_pos_transaction(
   p_customer_id uuid default null,
   p_discount_amount numeric default 0,
@@ -255,6 +258,7 @@ grant execute on function public.create_pos_transaction(uuid, numeric, text, jso
 
 -- 4) Accurate summary for dashboard and reports, independent of the 200-row
 --    list cap. The "today" boundary follows Asia/Jakarta.
+drop function if exists public.get_business_summary();
 create or replace function public.get_business_summary()
 returns jsonb
 language plpgsql
@@ -320,5 +324,7 @@ drop trigger if exists bookings_set_updated_at on public.bookings;
 create trigger bookings_set_updated_at
 before update on public.bookings
 for each row execute function public.set_updated_at();
+
+notify pgrst, 'reload schema';
 
 commit;

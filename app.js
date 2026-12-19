@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabase-config.js";
 import { buildRecordPayload } from "./lib/forms.js";
+import { addCartItem, cartTotals, removeCartItem, updateCartQty } from "./lib/cart.js";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (s, root=document) => root.querySelector(s);
@@ -163,30 +164,115 @@ async function transactionsPage(){
  $("#newSale").onclick=()=>go("pos");
 }
 async function posPage(){
- const [products,customers,accounts]=await Promise.all([supabase.from("products").select("*").eq("is_active",true).order("name"),supabase.from("customers").select("*").order("full_name"),supabase.from("cash_accounts").select("*").eq("is_active",true).order("name")]);
+ const [products,customers,accounts]=await Promise.all([
+  supabase.from("products").select("*").eq("is_active",true).order("name"),
+  supabase.from("customers").select("*").order("full_name"),
+  supabase.from("cash_accounts").select("*").eq("is_active",true).order("name")
+ ]);
  if(products.error)throw products.error;if(customers.error)throw customers.error;if(accounts.error)throw accounts.error;
  state.products=products.data||[];state.customers=customers.data||[];state.cashAccounts=accounts.data||[];
- $("#pageView").innerHTML='<div class="section-heading"><div><h1>Kasir / POS</h1><p>Pilih produk atau layanan untuk membuat transaksi</p></div></div><div class="pos-layout"><section class="panel"><label>Pelanggan<select id="posCustomer"><option value="">Pelanggan umum</option>'+state.customers.map(c=>'<option value="'+c.id+'">'+esc(c.full_name)+' · '+esc(c.phone)+'</option>').join("")+'</select></label><label>Tambah produk<select id="posProduct"><option value="">Pilih produk / layanan</option>'+state.products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.price_display||money(p.selling_price))+(p.track_stock?' · stok '+esc(p.current_stock):'')+'</option>').join("")+'</select></label><div id="cartRows"></div></section><section class="panel"><h2>Ringkasan</h2><label>Diskon (Rp)<input id="posDiscount" type="number" min="0" value="0"></label><h2 id="posTotal">Total: Rp0</h2><label>Akun penerimaan<select id="posAccount" required><option value="">Pilih akun kas</option>'+state.cashAccounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join("")+'</select></label><label>Bayar sekarang (Rp)<input id="posPaid" type="number" min="0" value="0"></label><label>Metode<select id="posMethod"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris">QRIS</option><option value="card">Kartu</option><option value="other">Lainnya</option></select></label><label>Catatan<textarea id="posNotes" rows="2"></textarea></label><button class="primary-button" id="saveSale">Simpan transaksi</button></section></div>';
- state.cart=[];const redraw=()=>{const subtotal=state.cart.reduce((s,x)=>s+x.qty*x.price,0),discount=Math.min(subtotal,Number($("#posDiscount").value||0)),total=subtotal-discount;$("#cartRows").innerHTML=state.cart.length?state.cart.map((x,i)=>'<div class="cart-line"><div><strong>'+esc(x.name)+'</strong><small>'+money(x.price)+(x.track_stock?' · stok '+esc(x.stock):'')+'</small></div><input type="number" min="0.001" step="0.001" value="'+x.qty+'"'+(x.track_stock?' max="'+esc(x.stock)+'"':'')+' data-qty="'+i+'"><button class="mini-btn danger" data-remove="'+i+'">×</button></div>').join(""):'<p class="empty-state">Keranjang masih kosong.</p>';$("#posTotal").textContent="Total: "+money(total);$("#saveSale").disabled=!state.cart.length;};
- $("#posProduct").onchange=e=>{const p=state.products.find(x=>x.id===e.target.value);if(!p)return;const old=state.cart.find(x=>x.id===p.id);const nextQty=(old?old.qty:0)+1;if(p.track_stock&&nextQty>Number(p.current_stock)){setFeedback("Stok "+p.name+" tidak cukup. Tersedia "+p.current_stock+".",true);e.target.value="";return;}if(old)old.qty=nextQty;else state.cart.push({id:p.id,name:p.name,sku:p.sku,price:Number(p.selling_price),qty:1,track_stock:p.track_stock,stock:Number(p.current_stock)});e.target.value="";redraw();};
- $("#cartRows").oninput=e=>{if(e.target.dataset.qty!==undefined){const i=Number(e.target.dataset.qty),line=state.cart[i];let qty=Math.max(.001,Number(e.target.value)||.001);if(line.track_stock&&qty>line.stock){qty=line.stock;setFeedback("Jumlah "+line.name+" melebihi stok ("+line.stock+").",true);}line.qty=qty;redraw();}};
- $("#cartRows").onclick=e=>{if(e.target.dataset.remove!==undefined){state.cart.splice(Number(e.target.dataset.remove),1);redraw();}};
- $("#posDiscount").oninput=redraw;
+ let rememberedAccount=null;
+ try{rememberedAccount=localStorage.getItem("inovys_pos_account");}catch{}
+ const defaultAccount=state.cashAccounts.find(a=>a.id===rememberedAccount)||state.cashAccounts[0];
+ const customerOptions='<option value="">Pelanggan umum</option>'+state.customers.map(c=>'<option value="'+c.id+'">'+esc(c.full_name)+' · '+esc(c.phone)+'</option>').join("");
+ const productOptions='<option value="">Pilih produk / layanan</option>'+state.products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.price_display||money(p.selling_price))+(p.track_stock?' · stok '+esc(p.current_stock):'')+'</option>').join("");
+ const accountOptions=state.cashAccounts.length
+  ?state.cashAccounts.map(a=>'<option value="'+a.id+'"'+(a.id===defaultAccount?.id?' selected':'')+'>'+esc(a.name)+'</option>').join("")
+  :'<option value="">Belum ada akun kas aktif</option>';
+ $("#pageView").innerHTML=`<div class="section-heading"><div><h1>Kasir / POS</h1><p>Isi item, pembayaran, lalu simpan transaksi</p></div></div>
+ <section class="panel pos-card">
+  <label class="pos-field pos-customer">Pelanggan
+   <select id="posCustomer">${customerOptions}</select>
+  </label>
+  <div class="pos-table-wrap">
+   <table class="pos-table">
+    <thead><tr><th>Daftar Item</th><th>Qty</th><th>Harga</th></tr></thead>
+    <tbody id="cartRows"></tbody>
+   </table>
+  </div>
+  <div class="pos-add">
+   <label class="pos-field">Tambah item
+    <select id="posProduct">${productOptions}</select>
+   </label>
+   <label class="pos-field">Qty
+    <input id="posQty" type="number" min="0.001" step="0.001" value="1">
+   </label>
+   <button type="button" class="primary-button" id="addItem">＋ Tambah</button>
+  </div>
+  <div class="pos-bottom">
+   <div class="pos-payment">
+    <label class="pos-field">Catatan
+     <textarea id="posNotes" rows="2" placeholder="Opsional"></textarea>
+    </label>
+    <div class="pos-grid">
+     <label class="pos-field">Diskon (Rp)<input id="posDiscount" type="number" min="0" value="0"></label>
+     <label class="pos-field">Metode<select id="posMethod"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris">QRIS</option><option value="card">Kartu</option><option value="other">Lainnya</option></select></label>
+     <label class="pos-field">Bayar sekarang (Rp)<input id="posPaid" type="number" min="0" value="0"></label>
+     <label class="pos-field">Akun penerimaan<select id="posAccount" required>${accountOptions}</select></label>
+    </div>
+   </div>
+   <div class="pos-summary">
+    <div class="pos-sum-line"><span>Subtotal</span><strong id="posSubtotal">Rp0</strong></div>
+    <div class="pos-sum-line"><span>Diskon</span><strong id="posDiscountView">Rp0</strong></div>
+    <div class="pos-total"><span>Total</span><strong id="posTotal">Rp0</strong></div>
+    <button class="primary-button" id="saveSale">Simpan transaksi</button>
+   </div>
+  </div>
+ </section>`;
+ state.cart=[];
+ if(!state.cashAccounts.length)setFeedback("Belum ada akun kas aktif. Tambahkan akun kas terlebih dahulu.",true);
+ const updateTotals=()=>{const totals=cartTotals(state.cart,$("#posDiscount").value);$("#posSubtotal").textContent=money(totals.subtotal);$("#posDiscountView").textContent=money(totals.discount);$("#posTotal").textContent=money(totals.total);$("#saveSale").disabled=!state.cart.length||!state.cashAccounts.length;};
+ const redraw=()=>{
+  $("#cartRows").innerHTML=state.cart.length?state.cart.map((x,i)=>'<tr><td><div class="pos-item-cell"><div><strong>'+esc(x.name)+'</strong><small>@ '+money(x.price)+(x.track_stock?' · stok '+esc(x.stock):'')+'</small></div><button type="button" class="mini-btn danger" data-remove="'+i+'" aria-label="Hapus item">×</button></div></td><td><input class="pos-qty" type="number" min="0.001" step="0.001" value="'+x.qty+'"'+(x.track_stock?' max="'+esc(x.stock)+'"':'')+' data-qty="'+i+'"></td><td class="pos-price">'+money(x.qty*x.price)+'</td></tr>').join(""):'<tr><td colspan="3" class="pos-empty">Belum ada item. Tambahkan melalui form di bawah nota.</td></tr>';
+  updateTotals();
+ };
+ const addSelected=()=>{
+  const product=state.products.find(p=>p.id===$("#posProduct").value);
+  const result=addCartItem(state.cart,product,$("#posQty").value);
+  if(result.error){setFeedback(result.message,true);return false;}
+  state.cart=result.cart;setFeedback("");
+  $("#posQty").value=1;$("#posProduct").value="";
+  redraw();$("#posProduct").focus();
+  return true;
+ };
+ $("#addItem").onclick=addSelected;
+ $("#posProduct").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();addSelected();}};
+ $("#posQty").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();addSelected();}};
+ $("#cartRows").addEventListener("input",e=>{
+  if(e.target.dataset.qty!==undefined){
+   const i=Number(e.target.dataset.qty),line=state.cart[i];
+   if(line){line.qty=Math.max(.001,Number(e.target.value)||.001);updateTotals();}
+  }
+ });
+ $("#cartRows").addEventListener("change",e=>{
+  if(e.target.dataset.qty!==undefined){
+   const result=updateCartQty(state.cart,Number(e.target.dataset.qty),e.target.value);
+   state.cart=result.cart;if(result.message)setFeedback(result.message,true);redraw();
+  }
+ });
+ $("#cartRows").addEventListener("click",e=>{
+  const button=e.target.closest("[data-remove]");
+  if(button){state.cart=removeCartItem(state.cart,Number(button.dataset.remove));redraw();}
+ });
+ $("#posDiscount").oninput=updateTotals;
+ $("#posAccount").onchange=e=>{try{localStorage.setItem("inovys_pos_account",e.target.value);}catch{}};
  $("#saveSale").onclick=async()=>{
   const btn=$("#saveSale");btn.disabled=true;
   try{
-   const subtotal=state.cart.reduce((s,x)=>s+x.qty*x.price,0),discount=Math.min(subtotal,Number($("#posDiscount").value||0)),total=subtotal-discount,paid=Number($("#posPaid").value||0);
-   if(paid<0||paid>total)throw new Error("Pembayaran harus antara Rp0 dan total transaksi.");
-   if(!$("#posAccount").value)throw new Error("Pilih akun kas penerimaan sebelum menyimpan transaksi.");
+   const totals=cartTotals(state.cart,$("#posDiscount").value),paid=Number($("#posPaid").value||0);
+   if(!state.cashAccounts.length)throw new Error("Belum ada akun kas aktif. Tambahkan akun kas terlebih dahulu.");
+   if(paid<0||paid>totals.total)throw new Error("Pembayaran harus antara Rp0 dan total transaksi.");
+   const accountId=$("#posAccount").value;
+   if(!accountId)throw new Error("Akun kas penerimaan tidak ditemukan.");
    const customerId=$("#posCustomer").value||null;
    const items=state.cart.map(x=>{return {product_id:x.id,quantity:x.qty};});
    const {data:created,error:createError}=await supabase.rpc("create_pos_transaction",{
     p_customer_id:customerId,
-    p_discount_amount:discount,
+    p_discount_amount:totals.discount,
     p_notes:$("#posNotes").value,
     p_items:items,
     p_paid_amount:paid,
-    p_cash_account_id:$("#posAccount").value||null,
+    p_cash_account_id:accountId,
     p_payment_method:$("#posMethod").value
    });
    if(createError)throw createError;

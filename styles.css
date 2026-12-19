@@ -15,13 +15,32 @@
 #pageView .empty-state{padding:30px;text-align:center;color:#9293a0;background:#fff;border:1px dashed #e2e2eb;border-radius:12px}
 #pageView label{display:flex;flex-direction:column;gap:7px;color:#55596a;font-size:12px;font-weight:600;margin:12px 0}
 #pageView input:not([type=checkbox]),#pageView select,#pageView textarea,.modal-card input:not([type=checkbox]),.modal-card select,.modal-card textarea{box-sizing:border-box;width:100%;padding:11px 12px;border:1px solid #dedfe8;border-radius:8px;background:#fff;color:#343448;font:13px "DM Sans",sans-serif}
-#pageView .pos-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:16px;align-items:start}
 #pageView .panel{background:#fff;border:1px solid #ececf2;border-radius:13px;padding:20px}
-#pageView .cart-line{display:grid;grid-template-columns:1fr 90px 32px;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eee}
-#pageView .cart-line small{display:block;color:#888;margin-top:4px}
-#pageView .cart-line input{padding:8px!important}
-#pageView #posTotal{padding:12px 0;border-top:1px solid #eee}
-#pageView #saveSale{width:100%;justify-content:center;margin-top:10px}
+#pageView .pos-card{display:grid;gap:13px;padding:16px 18px}
+#pageView .pos-card label{margin:0;gap:5px;font-size:11px}
+#pageView .pos-card input:not([type=checkbox]),#pageView .pos-card select,#pageView .pos-card textarea{padding:9px 11px;font-size:12px}
+#pageView .pos-customer{max-width:440px}
+#pageView .pos-table-wrap{border:1px solid #ececf2;border-radius:10px;overflow:auto}
+#pageView .pos-table{min-width:0;width:100%;border-collapse:collapse}
+#pageView .pos-table th{background:#fafafd;color:#a0a1aa;font-size:8px;letter-spacing:.7px;text-transform:uppercase;padding:9px 12px}
+#pageView .pos-table th:nth-child(2),#pageView .pos-table td:nth-child(2){width:108px}
+#pageView .pos-table th:nth-child(3),#pageView .pos-table td:nth-child(3){width:150px;text-align:right}
+#pageView .pos-table td{padding:8px 12px;border-bottom:1px solid #f0f0f4;font-size:12px;vertical-align:middle}
+#pageView .pos-table tr:last-child td{border-bottom:0}
+#pageView .pos-item-cell{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#pageView .pos-item-cell small{display:block;color:#8a8b98;font-size:10px;margin-top:3px}
+#pageView .pos-qty{padding:7px 8px!important;text-align:center}
+#pageView .pos-price{font-weight:700;color:#29283d;white-space:nowrap}
+#pageView .pos-empty{padding:18px 12px!important;text-align:center;color:#9293a0;font-size:11px}
+#pageView .pos-add{display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:10px;align-items:end}
+#pageView .pos-add .primary-button{height:37px}
+#pageView .pos-bottom{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,.65fr);gap:16px;align-items:start;border-top:1px solid #eee;padding-top:14px}
+#pageView .pos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:10px}
+#pageView .pos-summary{background:#fafafd;border:1px solid #ececf2;border-radius:10px;padding:14px 16px;display:grid;gap:8px}
+#pageView .pos-sum-line{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#6b6c7a}
+#pageView .pos-total{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e6e6ee;padding-top:10px;margin-top:2px;font-size:12px;color:#29283d;font-weight:700}
+#pageView .pos-total strong{font:800 20px Manrope,sans-serif;color:#29283d;letter-spacing:-.5px}
+#pageView #saveSale{width:100%;justify-content:center;margin-top:2px}
 #pageView .feedback,.feedback{padding:12px 15px;border-radius:9px;background:#f0f7f1;color:#28623c;margin:10px 0}
 #pageView .feedback.error,.feedback.error{background:#fff1f0;color:#a33}
 #globalFeedback[hidden]{display:none}
@@ -32,4 +51,5 @@
 .modal-card .check-field input{width:auto}
 .modal-card .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 .modal-card .form-error{color:#b33;font-size:12px}
-@media(max-width:760px){#pageView .pos-layout{grid-template-columns:1fr}#pageView .section-heading{align-items:flex-start;flex-direction:column}.modal-card .form-grid{grid-template-columns:1fr}#pageView h1{font-size:20px}}
+@media(max-width:760px){#pageView .pos-bottom{grid-template-columns:1fr}#pageView .pos-add{grid-template-columns:minmax(0,1fr) 84px}#pageView .pos-add .primary-button{grid-column:1/-1}#pageView .section-heading{align-items:flex-start;flex-direction:column}.modal-card .form-grid{grid-template-columns:1fr}#pageView h1{font-size:20px}}
+@media(max-width:480px){#pageView .pos-grid{grid-template-columns:1fr}}

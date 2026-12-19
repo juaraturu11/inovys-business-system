@@ -47,3 +47,42 @@ test("booking count uses a head count query instead of loading 100 rows", () => 
   assert.match(dashboard, /count:\s*["']exact["']/);
   assert.match(dashboard, /head:\s*true/);
 });
+
+test("POS is one card with nota columns and an inline add-item form below the table", () => {
+  const app = readApp();
+  const pos = matchOrEmpty(app, /async function posPage\(\)\{[\s\S]*?\n\}/);
+  assert.notEqual(pos, "", "posPage missing");
+
+  assert.equal((pos.match(/class="panel pos-card"/g) ?? []).length, 1, "expected a single card");
+  assert.doesNotMatch(pos, /pos-layout/);
+  assert.match(pos, /<th>Daftar Item<\/th><th>Qty<\/th><th>Harga<\/th>/);
+  assert.match(pos, /id="cartRows"[\s\S]*?class="pos-add"[\s\S]*?id="posProduct"[\s\S]*?id="addItem"/,
+    "add-item form must sit below the nota table");
+
+  const table = matchOrEmpty(pos, /<table class="pos-table">[\s\S]*?<\/table>/);
+  assert.match(table, /<tbody id="cartRows"><\/tbody>/);
+  assert.match(pos, /data-remove=/, "nota rows must keep a remove action");
+  assert.match(pos, /money\(x\.qty\*x\.price\)/, "Harga column should show line total");
+  assert.match(pos, /@ '\+money\(x\.price\)/, "unit price should be shown under the item name");
+});
+
+test("POS auto-selects the cash account but still allows changing it", () => {
+  const app = readApp();
+  const pos = matchOrEmpty(app, /async function posPage\(\)\{[\s\S]*?\n\}/);
+  assert.match(app, /import\s*\{[^}]*addCartItem[^}]*\}\s*from\s*["']\.\/lib\/cart\.js["']/);
+  assert.match(pos, /localStorage\.getItem\("inovys_pos_account"\)/);
+  assert.match(pos, /defaultAccount=state\.cashAccounts\.find\(a=>a\.id===rememberedAccount\)\|\|state\.cashAccounts\[0\]/);
+  assert.match(pos, /a\.id===defaultAccount\?\.id\?' selected':''/);
+  assert.doesNotMatch(pos, /<option value="">Pilih akun kas<\/option>/);
+  assert.match(pos, /Belum ada akun kas aktif/);
+});
+
+test("POS add-item form supports button and Enter, and qty is clamped to stock", () => {
+  const app = readApp();
+  const pos = matchOrEmpty(app, /async function posPage\(\)\{[\s\S]*?\n\}/);
+  assert.match(pos, /id="addItem"/);
+  assert.match(pos, /e\.key==="Enter"/);
+  assert.match(pos, /addCartItem\(state\.cart,product,\$\("#posQty"\)\.value\)/);
+  assert.match(pos, /updateCartQty\(state\.cart/);
+});
+

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests",
-    "check": "node --check app.js && node --check booking/app.js && node --check lib/forms.js"
+    "check": "node --check app.js && node --check booking/app.js && node --check lib/forms.js && node --check lib/cart.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3"
