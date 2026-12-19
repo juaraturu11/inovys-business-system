@@ -1,12 +1,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabase-config.js";
+import { buildRecordPayload } from "./lib/forms.js";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (s, root=document) => root.querySelector(s);
 const money = n => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n||0));
 const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const date = v => v ? new Intl.DateTimeFormat("id-ID",{dateStyle:"medium",timeStyle:"short"}).format(new Date(v)) : "—";
-const state = { session:null, profile:null, route:location.hash.slice(1)||"dashboard", products:[], categories:[], cart:[], customers:[], cashAccounts:[] };
+const state = { session:null, profile:null, route:location.hash.slice(1)||"dashboard", products:[], categories:[], cart:[], customers:[], cashAccounts:[], txCodes:{} };
 
 const pages = {
  dashboard:["Dashboard","Ringkasan aktivitas bisnis"],
@@ -62,7 +63,7 @@ function tableHtml(rows, cols, table){
  rows.map(r=>'<tr>'+cols.map(c=>'<td>'+cell(c,r[c],r)+'</td>').join("")+(editable?'<td><button class="mini-btn" data-edit="'+esc(r.id)+'">Ubah</button> <button class="mini-btn danger" data-delete="'+esc(r.id)+'">Hapus</button></td>':'')+'</tr>').join("")+
  '</tbody></table></div>';
 }
-function label(k){return ({full_name:"Nama pelanggan",phone:"Telepon",created_at:"Dibuat",updated_at:"Diperbarui",item_type:"Jenis",selling_price:"Harga dasar",price_display:"Tampilan harga",price_type:"Jenis harga",image_url:"URL foto",cost_price:"Harga modal",current_stock:"Stok",is_active:"Aktif",opening_balance:"Saldo awal",quantity_delta:"Perubahan stok",movement_type:"Jenis mutasi",unit_cost:"Biaya/unit",expense_code:"Kode",expense_date:"Tanggal",payment_method:"Metode",grand_total:"Total",transaction_code:"Kode transaksi",transaction_date:"Tanggal",payment_code:"Kode pembayaran",paid_at:"Dibayar",booking_code:"Kode booking",customer_name:"Pelanggan",customer_phone:"Telepon",service_type:"Layanan",status:"Status",event_date:"Tanggal acara",amount:"Jumlah",category:"Kategori",description:"Keterangan",name:"Nama",sku:"SKU",email:"Email",account_type:"Jenis akun",notes:"Catatan"})[k]||k.replaceAll("_"," ");}
+function label(k){return ({full_name:"Nama pelanggan",phone:"Telepon",created_at:"Dibuat",updated_at:"Diperbarui",item_type:"Jenis",selling_price:"Harga dasar",price_display:"Tampilan harga",price_type:"Jenis harga",image_url:"URL foto",cost_price:"Harga modal",current_stock:"Stok",is_active:"Aktif",opening_balance:"Saldo awal",quantity_delta:"Perubahan stok",movement_type:"Jenis mutasi",unit_cost:"Biaya/unit",expense_code:"Kode",expense_date:"Tanggal",payment_method:"Metode",grand_total:"Total",transaction_code:"Kode transaksi",transaction_id:"Transaksi",payment_status:"Status pembayaran",source:"Sumber",transaction_date:"Tanggal",payment_code:"Kode pembayaran",paid_at:"Dibayar",booking_code:"Kode booking",customer_name:"Pelanggan",customer_phone:"Telepon",service_type:"Layanan",status:"Status",event_date:"Tanggal acara",amount:"Jumlah",category:"Kategori",description:"Keterangan",name:"Nama",sku:"SKU",email:"Email",account_type:"Jenis akun",notes:"Catatan"})[k]||k.replaceAll("_"," ");}
 function cell(k,v,r){
  if(k==="is_active")return v?"Ya":"Tidak";
  if(["selling_price","cost_price","opening_balance","amount","grand_total","unit_cost"].includes(k))return money(v);
@@ -70,6 +71,10 @@ function cell(k,v,r){
  if(k==="product_id")return esc(state.products.find(p=>p.id===v)?.name||String(v||"").slice(0,8));
  if(k==="category_id")return esc(state.categories.find(c=>c.id===v)?.name||"—");
  if(k==="cash_account_id")return esc(state.cashAccounts.find(p=>p.id===v)?.name||"—");
+ if(k==="transaction_id")return esc(state.txCodes?.[v]||String(v||"").slice(0,8));
+ if(k==="payment_status")return esc(v==="confirmed"?"Terkonfirmasi":v==="void"?"Dibatalkan":v??"—");
+ if(k==="status")return esc({draft:"Draft",posted:"Diposting",void:"Dibatalkan"}[v]||v||"—");
+ if(k==="source")return esc({pos:"POS",booking:"Booking"}[v]||v||"—");
  if(typeof v==="object"&&v!==null)return esc(JSON.stringify(v));
  return esc(v??"—");
 }
@@ -95,8 +100,8 @@ async function openEditor(configKey,id=null){
  modal.onclick=e=>{if(e.target===modal)modal.remove();};
  modal.querySelector("form").onsubmit=async e=>{
   e.preventDefault();const f=e.currentTarget;const btn=f.querySelector('[type=submit]');btn.disabled=true;
-  const fd=new FormData(f);const payload={};
-  cfg.fields.forEach(([k,,t])=>{let el=f.elements[k];if(t==="checkbox")payload[k]=el.checked;else if(t==="number")payload[k]=fd.get(k)===""?0:Number(fd.get(k));else payload[k]=fd.get(k)||null;});
+  const fd=new FormData(f);
+  const payload=buildRecordPayload(cfg.fields,k=>fd.get(k),k=>f.elements[k]?.checked);
   if(configKey==="products"&&payload.track_stock===false)payload.current_stock=0;
   const result=id?await supabase.from(cfg.table).update(payload).eq("id",id):await supabase.from(cfg.table).insert(payload);
   if(result.error){f.querySelector(".form-error").textContent=result.error.message;btn.disabled=false;return;}
@@ -106,19 +111,23 @@ async function openEditor(configKey,id=null){
 async function removeRow(table,id){if(!confirm("Hapus data ini? Tindakan ini tidak selalu dapat dibatalkan."))return;const {error}=await supabase.from(table).delete().eq("id",id);if(error)throw error;await render();}
 
 async function dashboard(){
- const [tx,pay,exp,prod,book]=await Promise.all([
-  loadRows("transactions","transaction_date"),loadRows("payments","paid_at"),loadRows("expenses","expense_date"),loadRows("products","name"),loadBookings()
+ const [summaryResult,recentResult,bookingCountResult,productCountResult]=await Promise.all([
+  supabase.rpc("get_business_summary"),
+  supabase.from("transactions").select("*").order("transaction_date",{ascending:false}).limit(8),
+  supabase.from("bookings").select("*",{count:"exact",head:true}),
+  supabase.from("products").select("*",{count:"exact",head:true})
  ]);
- const today=new Date();today.setHours(0,0,0,0);
- const todayTx=tx.filter(x=>new Date(x.transaction_date)>=today&&x.status==="posted");
- const todayPay=pay.filter(x=>new Date(x.paid_at)>=today&&x.payment_status==="confirmed");
- const todayExp=exp.filter(x=>new Date(x.expense_date)>=today);
+ if(summaryResult.error)throw summaryResult.error;
+ if(recentResult.error)throw recentResult.error;
+ if(bookingCountResult.error)throw bookingCountResult.error;
+ if(productCountResult.error)throw productCountResult.error;
+ const summary=summaryResult.data||{},recent=recentResult.data||[];
  $("#pageView").innerHTML='<div class="welcome-row"><div><p class="eyebrow">OVERVIEW BISNIS</p><h1>Selamat datang di Inovy\'s.id ✦</h1><p class="page-subtitle">Ringkasan aktivitas bisnis hari ini.</p></div><button class="primary-button" id="quickPOS">＋ Transaksi baru</button></div><div class="stats-grid">'+[
- ["Penjualan hari ini",money(todayTx.reduce((s,x)=>s+Number(x.grand_total),0))],
- ["Pembayaran diterima",money(todayPay.reduce((s,x)=>s+Number(x.amount),0))],
- ["Transaksi tercatat",tx.length],
- ["Pengeluaran hari ini",money(todayExp.reduce((s,x)=>s+Number(x.amount),0))]
- ].map(([a,b])=>'<article class="stat-card"><div class="stat-top">'+a+'</div><div class="stat-value">'+b+'</div></article>').join("")+'</div><div class="section-heading"><div><h2>Aktivitas terbaru</h2><p>'+book.length+' booking masuk · '+prod.length+' produk/layanan</p></div></div>'+tableHtml(tx.slice(0,8),["transaction_code","transaction_date","grand_total","status"],"transactions");
+ ["Penjualan hari ini",money(summary.today_sales)],
+ ["Pembayaran diterima",money(summary.today_payments)],
+ ["Transaksi tercatat",Number(summary.total_transactions||0)],
+ ["Pengeluaran hari ini",money(summary.today_expenses)]
+ ].map(([a,b])=>'<article class="stat-card"><div class="stat-top">'+a+'</div><div class="stat-value">'+b+'</div></article>').join("")+'</div><div class="section-heading"><div><h2>Aktivitas terbaru</h2><p>'+Number(bookingCountResult.count||0)+' booking masuk · '+Number(productCountResult.count||0)+' produk/layanan</p></div></div>'+tableHtml(recent,["transaction_code","transaction_date","grand_total","status"],"transactions");
  $("#quickPOS").onclick=()=>go("pos");
 }
 async function genericPage(key){
@@ -157,10 +166,10 @@ async function posPage(){
  const [products,customers,accounts]=await Promise.all([supabase.from("products").select("*").eq("is_active",true).order("name"),supabase.from("customers").select("*").order("full_name"),supabase.from("cash_accounts").select("*").eq("is_active",true).order("name")]);
  if(products.error)throw products.error;if(customers.error)throw customers.error;if(accounts.error)throw accounts.error;
  state.products=products.data||[];state.customers=customers.data||[];state.cashAccounts=accounts.data||[];
- $("#pageView").innerHTML='<div class="section-heading"><div><h1>Kasir / POS</h1><p>Pilih produk atau layanan untuk membuat transaksi</p></div></div><div class="pos-layout"><section class="panel"><label>Pelanggan<select id="posCustomer"><option value="">Pelanggan umum</option>'+state.customers.map(c=>'<option value="'+c.id+'">'+esc(c.full_name)+' · '+esc(c.phone)+'</option>').join("")+'</select></label><label>Tambah produk<select id="posProduct"><option value="">Pilih produk / layanan</option>'+state.products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.price_display||money(p.selling_price))+'</option>').join("")+'</select></label><div id="cartRows"></div></section><section class="panel"><h2>Ringkasan</h2><label>Diskon (Rp)<input id="posDiscount" type="number" min="0" value="0"></label><h2 id="posTotal">Total: Rp0</h2><label>Akun penerimaan<select id="posAccount" required><option value="">Pilih akun kas</option>'+state.cashAccounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join("")+'</select></label><label>Bayar sekarang (Rp)<input id="posPaid" type="number" min="0" value="0"></label><label>Metode<select id="posMethod"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris">QRIS</option><option value="card">Kartu</option><option value="other">Lainnya</option></select></label><label>Catatan<textarea id="posNotes" rows="2"></textarea></label><button class="primary-button" id="saveSale">Simpan transaksi</button></section></div>';
- state.cart=[];const redraw=()=>{const subtotal=state.cart.reduce((s,x)=>s+x.qty*x.price,0),discount=Math.min(subtotal,Number($("#posDiscount").value||0)),total=subtotal-discount;$("#cartRows").innerHTML=state.cart.length?state.cart.map((x,i)=>'<div class="cart-line"><div><strong>'+esc(x.name)+'</strong><small>'+money(x.price)+'</small></div><input type="number" min="0.001" step="0.001" value="'+x.qty+'" data-qty="'+i+'"><button class="mini-btn danger" data-remove="'+i+'">×</button></div>').join(""):'<p class="empty-state">Keranjang masih kosong.</p>';$("#posTotal").textContent="Total: "+money(total);$("#saveSale").disabled=!state.cart.length;};
- $("#posProduct").onchange=e=>{const p=state.products.find(x=>x.id===e.target.value);if(!p)return;const old=state.cart.find(x=>x.id===p.id);if(old)old.qty+=1;else state.cart.push({id:p.id,name:p.name,sku:p.sku,price:Number(p.selling_price),qty:1,track_stock:p.track_stock,stock:Number(p.current_stock)});e.target.value="";redraw();};
- $("#cartRows").oninput=e=>{if(e.target.dataset.qty!==undefined){const i=Number(e.target.dataset.qty);state.cart[i].qty=Math.max(.001,Number(e.target.value)||.001);redraw();}};
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Kasir / POS</h1><p>Pilih produk atau layanan untuk membuat transaksi</p></div></div><div class="pos-layout"><section class="panel"><label>Pelanggan<select id="posCustomer"><option value="">Pelanggan umum</option>'+state.customers.map(c=>'<option value="'+c.id+'">'+esc(c.full_name)+' · '+esc(c.phone)+'</option>').join("")+'</select></label><label>Tambah produk<select id="posProduct"><option value="">Pilih produk / layanan</option>'+state.products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' — '+esc(p.price_display||money(p.selling_price))+(p.track_stock?' · stok '+esc(p.current_stock):'')+'</option>').join("")+'</select></label><div id="cartRows"></div></section><section class="panel"><h2>Ringkasan</h2><label>Diskon (Rp)<input id="posDiscount" type="number" min="0" value="0"></label><h2 id="posTotal">Total: Rp0</h2><label>Akun penerimaan<select id="posAccount" required><option value="">Pilih akun kas</option>'+state.cashAccounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join("")+'</select></label><label>Bayar sekarang (Rp)<input id="posPaid" type="number" min="0" value="0"></label><label>Metode<select id="posMethod"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris">QRIS</option><option value="card">Kartu</option><option value="other">Lainnya</option></select></label><label>Catatan<textarea id="posNotes" rows="2"></textarea></label><button class="primary-button" id="saveSale">Simpan transaksi</button></section></div>';
+ state.cart=[];const redraw=()=>{const subtotal=state.cart.reduce((s,x)=>s+x.qty*x.price,0),discount=Math.min(subtotal,Number($("#posDiscount").value||0)),total=subtotal-discount;$("#cartRows").innerHTML=state.cart.length?state.cart.map((x,i)=>'<div class="cart-line"><div><strong>'+esc(x.name)+'</strong><small>'+money(x.price)+(x.track_stock?' · stok '+esc(x.stock):'')+'</small></div><input type="number" min="0.001" step="0.001" value="'+x.qty+'"'+(x.track_stock?' max="'+esc(x.stock)+'"':'')+' data-qty="'+i+'"><button class="mini-btn danger" data-remove="'+i+'">×</button></div>').join(""):'<p class="empty-state">Keranjang masih kosong.</p>';$("#posTotal").textContent="Total: "+money(total);$("#saveSale").disabled=!state.cart.length;};
+ $("#posProduct").onchange=e=>{const p=state.products.find(x=>x.id===e.target.value);if(!p)return;const old=state.cart.find(x=>x.id===p.id);const nextQty=(old?old.qty:0)+1;if(p.track_stock&&nextQty>Number(p.current_stock)){setFeedback("Stok "+p.name+" tidak cukup. Tersedia "+p.current_stock+".",true);e.target.value="";return;}if(old)old.qty=nextQty;else state.cart.push({id:p.id,name:p.name,sku:p.sku,price:Number(p.selling_price),qty:1,track_stock:p.track_stock,stock:Number(p.current_stock)});e.target.value="";redraw();};
+ $("#cartRows").oninput=e=>{if(e.target.dataset.qty!==undefined){const i=Number(e.target.dataset.qty),line=state.cart[i];let qty=Math.max(.001,Number(e.target.value)||.001);if(line.track_stock&&qty>line.stock){qty=line.stock;setFeedback("Jumlah "+line.name+" melebihi stok ("+line.stock+").",true);}line.qty=qty;redraw();}};
  $("#cartRows").onclick=e=>{if(e.target.dataset.remove!==undefined){state.cart.splice(Number(e.target.dataset.remove),1);redraw();}};
  $("#posDiscount").oninput=redraw;
  $("#saveSale").onclick=async()=>{
@@ -170,13 +179,7 @@ async function posPage(){
    if(paid<0||paid>total)throw new Error("Pembayaran harus antara Rp0 dan total transaksi.");
    if(!$("#posAccount").value)throw new Error("Pilih akun kas penerimaan sebelum menyimpan transaksi.");
    const customerId=$("#posCustomer").value||null;
-   let remainingDiscount=discount;
-   const items=state.cart.map((x,i)=>{
-    const lineGross=x.qty*x.price;
-    const lineDiscount=i===state.cart.length-1?remainingDiscount:Math.min(remainingDiscount,Math.round(discount*lineGross/(subtotal||1)*100)/100);
-    remainingDiscount=Math.max(0,remainingDiscount-lineDiscount);
-    return {product_id:x.id,quantity:x.qty,discount_amount:lineDiscount};
-   });
+   const items=state.cart.map(x=>{return {product_id:x.id,quantity:x.qty};});
    const {data:created,error:createError}=await supabase.rpc("create_pos_transaction",{
     p_customer_id:customerId,
     p_discount_amount:discount,
@@ -196,15 +199,17 @@ async function posPage(){
 async function paymentsPage(){
  const [result,txResult,accountResult]=await Promise.all([
   supabase.from("payments").select("*").order("paid_at",{ascending:false}).limit(200),
-  supabase.from("transactions").select("id,transaction_code,grand_total").eq("status","posted").order("transaction_date",{ascending:false}),
+  supabase.from("transactions").select("id,transaction_code,grand_total,status").order("transaction_date",{ascending:false}),
   supabase.from("cash_accounts").select("id,name").eq("is_active",true).order("name")
  ]);
  if(result.error)throw result.error;if(txResult.error)throw txResult.error;if(accountResult.error)throw accountResult.error;
  const rows=result.data||[],tx=txResult.data||[],accounts=accountResult.data||[];
+ state.txCodes=Object.fromEntries(tx.map(t=>[t.id,t.transaction_code]));
+ const payableTx=tx.filter(t=>t.status==="posted");
  $("#pageView").innerHTML='<div class="section-heading"><div><h1>Pembayaran</h1><p>Catat DP, cicilan, dan pelunasan</p></div><button class="primary-button" id="addPayment">＋ Catat pembayaran</button></div>'+tableHtml(rows,["payment_code","transaction_id","amount","payment_method","payment_status","paid_at"],"payments");
  $("#addPayment").onclick=()=>{
   const modal=document.createElement("div");modal.className="modal-backdrop";
-  modal.innerHTML='<form class="modal-card"><div class="panel-heading"><div><h2>Catat pembayaran</h2><p>Pilih transaksi dan masukkan jumlah yang diterima.</p></div><button type="button" class="mini-btn" data-close>×</button></div><label>Transaksi<select name="transaction_id" required>'+tx.map(t=>'<option value="'+t.id+'">'+esc(t.transaction_code)+' · '+money(t.grand_total)+'</option>').join("")+'</select></label><label>Akun kas<select name="cash_account_id"><option value="">Tidak ditentukan</option>'+accounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join("")+'</select></label><label>Jumlah diterima (Rp)<input name="amount" type="number" min="1" step="0.01" required></label><label>Metode<select name="payment_method"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris">QRIS</option><option value="card">Kartu</option><option value="other">Lainnya</option></select></label><label>Nomor referensi<input name="reference_number"></label><label>Catatan<textarea name="notes"></textarea></label><div class="modal-actions"><button type="button" class="filter-button" data-close>Batal</button><button class="primary-button" type="submit">Simpan pembayaran</button></div><p class="form-error"></p></form>';
+  modal.innerHTML='<form class="modal-card"><div class="panel-heading"><div><h2>Catat pembayaran</h2><p>Pilih transaksi dan masukkan jumlah yang diterima.</p></div><button type="button" class="mini-btn" data-close>×</button></div><label>Transaksi<select name="transaction_id" required>'+payableTx.map(t=>'<option value="'+t.id+'">'+esc(t.transaction_code)+' · '+money(t.grand_total)+'</option>').join("")+'</select></label><label>Akun kas<select name="cash_account_id"><option value="">Tidak ditentukan</option>'+accounts.map(a=>'<option value="'+a.id+'">'+esc(a.name)+'</option>').join("")+'</select></label><label>Jumlah diterima (Rp)<input name="amount" type="number" min="1" step="0.01" required></label><label>Metode<select name="payment_method"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris">QRIS</option><option value="card">Kartu</option><option value="other">Lainnya</option></select></label><label>Nomor referensi<input name="reference_number"></label><label>Catatan<textarea name="notes"></textarea></label><div class="modal-actions"><button type="button" class="filter-button" data-close>Batal</button><button class="primary-button" type="submit">Simpan pembayaran</button></div><p class="form-error"></p></form>';
   document.body.append(modal);modal.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal.remove());
   modal.querySelector("form").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,fd=new FormData(form),btn=form.querySelector('[type=submit]');btn.disabled=true;
    const {error}=await supabase.from("payments").insert({transaction_id:fd.get("transaction_id"),cash_account_id:fd.get("cash_account_id")||null,amount:Number(fd.get("amount")),payment_method:fd.get("payment_method"),reference_number:fd.get("reference_number")||null,notes:fd.get("notes")||"",received_by:state.session.user.id});
@@ -213,9 +218,10 @@ async function paymentsPage(){
  };
 }
 async function reportsPage(){
- const [tx,pay,ex]=await Promise.all([loadRows("transactions","transaction_date"),loadRows("payments","paid_at"),loadRows("expenses","expense_date")]);
- const sales=tx.filter(x=>x.status==="posted").reduce((s,x)=>s+Number(x.grand_total),0),received=pay.filter(x=>x.payment_status==="confirmed").reduce((s,x)=>s+Number(x.amount),0),spent=ex.reduce((s,x)=>s+Number(x.amount),0);
- $("#pageView").innerHTML='<div class="section-heading"><div><h1>Laporan</h1><p>Ringkasan kumulatif seluruh data</p></div></div><div class="stats-grid">'+[["Total penjualan",money(sales)],["Pembayaran diterima",money(received)],["Pengeluaran tercatat",money(spent)],["Sisa tagihan",money(Math.max(0,sales-received))]].map(([a,b])=>'<article class="stat-card"><div class="stat-top">'+a+'</div><div class="stat-value">'+b+'</div></article>').join("")+'</div><p class="empty-state">Angka dihitung dari transaksi berstatus posted, pembayaran confirmed, dan pengeluaran yang tercatat.</p>';
+ const {data,error}=await supabase.rpc("get_business_summary");
+ if(error)throw error;
+ const summary=data||{};
+ $("#pageView").innerHTML='<div class="section-heading"><div><h1>Laporan</h1><p>Ringkasan kumulatif seluruh data</p></div></div><div class="stats-grid">'+[["Total penjualan",money(summary.total_sales)],["Pembayaran diterima",money(summary.total_payments)],["Pengeluaran tercatat",money(summary.total_expenses)],["Sisa tagihan",money(summary.outstanding)]].map(([a,b])=>'<article class="stat-card"><div class="stat-top">'+a+'</div><div class="stat-value">'+b+'</div></article>').join("")+'</div><p class="empty-state">Angka dihitung dari transaksi berstatus posted, pembayaran confirmed, dan pengeluaran yang tercatat.</p>';
 }
 async function render(){
  const view=$("#pageView");if(!view)return;

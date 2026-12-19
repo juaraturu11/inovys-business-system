@@ -1,0 +1,13 @@
+{
+  "name": "inovys-business-system",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests",
+    "check": "node --check app.js && node --check booking/app.js && node --check lib/forms.js"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}
